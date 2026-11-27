@@ -44,7 +44,7 @@ module.exports = ({ config }) => ({
     },
     apiUrl:
       process.env.EXPO_PUBLIC_API_URL ||
-      'https://crm-backend-production-c967.up.railway.app/api',
+      'https://168-144-154-192.sslip.io/api',
   },
   plugins: [
     [
