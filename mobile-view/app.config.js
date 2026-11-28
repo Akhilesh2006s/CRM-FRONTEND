@@ -44,7 +44,7 @@ module.exports = ({ config }) => ({
     },
     apiUrl:
       process.env.EXPO_PUBLIC_API_URL ||
-      'https://168-144-154-192.sslip.io/api',
+      'https://api.vedutech.com/api',
   },
   plugins: [
     [

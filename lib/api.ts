@@ -1,6 +1,6 @@
 /** Local dev API — must match `backend/.env` PORT (5001 avoids macOS AirPlay on :5000). */
 export const LOCAL_API_BASE_URL = "http://localhost:5001";
-export const PROD_API_BASE_URL = "https://168-144-154-192.sslip.io";
+export const PROD_API_BASE_URL = "https://api.vedutech.com";
 
 function isBrowserDevProxy(): boolean {
   if (typeof window === "undefined") return false;
