@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Application from 'expo-application';
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 
 /** Android ID (per phone and app signing key) or the iOS vendor id; '' when unavailable. */
 async function phoneId(): Promise<string> {
@@ -12,7 +12,7 @@ async function phoneId(): Promise<string> {
     return '';
   }
 }
-import { apiService } from '../services/api';
+import { apiService, onSessionRevoked } from '../services/api';
 
 interface User {
   permissions?: string[];
@@ -165,6 +165,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       await AsyncStorage.removeItem('adminSessionBackup');
     }
   };
+
+  // Signed in on another phone / Device Reset: this session is no longer valid (spec 3.7).
+  useEffect(() => {
+    let shown = false;
+    onSessionRevoked((message) => {
+      if (shown) return;
+      shown = true;
+      void logout().finally(() => {
+        Alert.alert('Signed out', message);
+        shown = false;
+      });
+    });
+    return () => onSessionRevoked(null);
+  }, []);
 
   const isFirstTime = user ? !user.hasCompletedFirstTimeSetup : false;
 

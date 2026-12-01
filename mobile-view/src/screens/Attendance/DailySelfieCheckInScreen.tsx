@@ -38,7 +38,7 @@ export default function DailySelfieCheckInScreen({ onDone, onClose }: { onDone: 
   const [photo, setPhoto] = useState<string | null>(null);
   const [capturing, setCapturing] = useState(false);
   const [attendanceReason, setAttendanceReason] = useState('employee');
-  const [location, setLocation] = useState<{ latitude: number; longitude: number; accuracy?: number } | null>(null);
+  const [location, setLocation] = useState<{ latitude: number; longitude: number; accuracy?: number; stale?: boolean } | null>(null);
   const [locating, setLocating] = useState(false);
   const [pincode, setPincode] = useState('');
   const [town, setTown] = useState('');
@@ -106,6 +106,8 @@ export default function DailySelfieCheckInScreen({ onDone, onClose }: { onDone: 
         latitude: location.latitude,
         longitude: location.longitude,
         accuracy: location.accuracy,
+        // Only an older last-known fix was available: the GPS hit is stored as stale, not fresh.
+        locationStale: location.stale === true,
         pincode,
         town: town.trim(),
         remarks: remarks.trim(),

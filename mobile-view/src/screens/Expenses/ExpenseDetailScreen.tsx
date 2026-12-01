@@ -8,6 +8,7 @@ import { Card, CardTitle, InfoRow, EmptyState, SectionTitle, toneFor } from '../
 import { colors } from '../../theme/colors';
 import { navigateRoot } from '../../navigation/navigationRef';
 import { approvalHistory, expenseStatusText, firstLevelAmount } from '../../lib/expenseApproval';
+import { expenseCycleText } from '../../lib/expenseCycle';
 
 export default function ExpenseDetailScreen({ route }: any) {
   const { id } = route.params;
@@ -41,6 +42,7 @@ export default function ExpenseDetailScreen({ route }: any) {
         ['Category', expense.category],
         ['Claimed amount', money(expense.employeeAmount ?? expense.amount)],
         ['Status', expenseStatusText(expense)],
+        ['Cycle', expenseCycleText(expense)],
         ['Date', expense.date ? new Date(expense.date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—'],
         ['Employee remarks', expense.employeeRemarks || '—'],
         ['First-level amount', money(firstAmount)],

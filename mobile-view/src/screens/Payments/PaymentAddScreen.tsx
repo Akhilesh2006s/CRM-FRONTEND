@@ -164,6 +164,19 @@ export default function PaymentAddScreen({ navigation, route }: any) {
 
   const selectedSchool = schools.find((s) => s.schoolCode === school);
 
+  // V1.2 §4.3: payments open after the school's DC is completed (or a pre-DC exception).
+  const [paymentsLocked, setPaymentsLocked] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setPaymentsLocked(false);
+    if (!school) return;
+    apiService
+      .get(`/dc-orders/post-dc-status?schoolCode=${encodeURIComponent(school)}`)
+      .then((s: any) => { if (alive) setPaymentsLocked(!s?.modules?.payments?.allowed); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [school]);
+
   const fail = (msg: string) => {
     setErrorMessage(msg);
     setSuccessMessage(null);
@@ -396,7 +409,12 @@ export default function PaymentAddScreen({ navigation, route }: any) {
         </View>
         </PageSection>
 
-        <WebButton title={submitting ? 'Saving...' : 'Add Payment'} onPress={handleSubmit} loading={submitting} disabled={submitting || loadingSchools} />
+        {paymentsLocked ? (
+          <Text style={{ color: colors.warning, marginBottom: 8 }}>
+            Available after DC completion — ask Admin / Senior Coordinator for a pre-DC exception
+          </Text>
+        ) : null}
+        <WebButton title={submitting ? 'Saving...' : 'Add Payment'} onPress={handleSubmit} loading={submitting} disabled={submitting || loadingSchools || paymentsLocked} />
       </ScrollView>
     </ScreenShell>
   );

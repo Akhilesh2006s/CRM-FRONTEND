@@ -95,10 +95,12 @@ export default function ActiveTrainersPage() {
   }, [items, sortBy, sortOrder, filters.product])
 
   const resetPassword = async (id: string) => {
-    if (!confirm('Reset password to Password123?')) return
+    if (!confirm("Reset this trainer's password? A new temporary password is shown once.")) return
     try {
-      await apiRequest(`/trainers/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({}) })
-      toast.success('Password reset to Password123')
+      const res = await apiRequest<{ temporaryPassword?: string }>(`/trainers/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({}) })
+      // Shown once: share it with the trainer.
+      window.prompt('Temporary password (shown once). Copy it and share it with the trainer:', res?.temporaryPassword || '')
+      toast.success('Password reset')
     } catch (e: any) {
       toast.error(e?.message || 'Failed to reset password')
     }

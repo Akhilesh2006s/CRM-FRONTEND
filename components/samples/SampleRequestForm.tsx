@@ -51,6 +51,8 @@ export default function SampleRequestForm({ onSuccess }: Props) {
   } = useProducts()
 
   const [purpose, setPurpose] = useState('To show schools')
+  /** V1.2 §6 (O-02): extra boxes, editable, default 2. Not billed. */
+  const [extraBoxes, setExtraBoxes] = useState('2')
   const [schoolOptions, setSchoolOptions] = useState<SampleSchoolOption[]>([])
   const [selectedSchoolId, setSelectedSchoolId] = useState('')
   const [schoolName, setSchoolName] = useState('')
@@ -181,12 +183,19 @@ export default function SampleRequestForm({ onSuccess }: Props) {
       }
     }
 
+    const boxes = extraBoxes.trim() === '' ? 2 : Number(extraBoxes)
+    if (!Number.isInteger(boxes) || boxes < 0 || boxes > 100) {
+      toast.error('Extra boxes must be a whole number between 0 and 100.')
+      return
+    }
+
     setSubmitting(true)
     try {
       await apiRequest('/sample-requests', {
         method: 'POST',
         body: JSON.stringify({
           purpose,
+          extraBoxes: boxes,
           school_name: schoolName.trim(),
           dc_order_id: selectedSchoolId || undefined,
           contact_person: contactPerson,
@@ -210,6 +219,7 @@ export default function SampleRequestForm({ onSuccess }: Props) {
       toast.success('Sample request submitted. It will appear in EMP DC for approval.')
       setRows([])
       setPurpose('To show schools')
+      setExtraBoxes('2')
       setSelectedSchoolId('')
       setSchoolName('')
       setDelivery(emptySampleDelivery())
@@ -234,6 +244,21 @@ export default function SampleRequestForm({ onSuccess }: Props) {
             onChange={(e) => setPurpose(e.target.value)}
             placeholder="Purpose of sample request"
           />
+        </div>
+
+        <div>
+          <Label htmlFor="sample-extra-boxes">Extra boxes</Label>
+          <Input
+            id="sample-extra-boxes"
+            className="bg-white w-32"
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            value={extraBoxes}
+            onChange={(e) => setExtraBoxes(e.target.value)}
+          />
+          <p className="text-xs text-neutral-500 mt-1">Sent with the samples (default 2). Not billed.</p>
         </div>
 
         <div className="space-y-3 border rounded-lg p-4 bg-white">

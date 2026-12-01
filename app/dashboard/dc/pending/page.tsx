@@ -1,6 +1,7 @@
 'use client'
 import { uniqueProductNames } from '@/lib/productNames'
 import { AbacusMaterialsSummary } from '@/components/dc/AbacusMaterialsSummary'
+import { PreviousYearPaymentSummary } from '@/components/dc/PreviousYearPaymentSummary'
 import { splitDeliverableRows } from '@/lib/deliverableStockRows'
 import { withBilledTotals } from '@/lib/dcPaymentDivisors'
 
@@ -48,8 +49,6 @@ type DcOrderData = {
     _id: string
     name?: string
   } | string
-  due_amount?: number
-  due_percentage?: number
   // Transport fields
   transport_name?: string
   transport_location?: string
@@ -767,14 +766,7 @@ export default function PendingDCPage() {
               <span className="text-blue-700 font-semibold">
                 Products: <strong>{getProductsSummary(selectedDC)}</strong>
               </span>
-              <span className="text-red-600 font-semibold">
-                Due & Due (%): <strong>
-                  {typeof selectedDC.dcOrderId === 'object' && selectedDC.dcOrderId !== null 
-                    ? `${selectedDC.dcOrderId.due_amount || 0} & (${selectedDC.dcOrderId.due_percentage || 0}%)`
-                    : '0 & (0%)'
-                  }
-                </strong>
-              </span>
+              <PreviousYearPaymentSummary dcId={selectedDC._id} />
               <span className="text-gray-900 font-semibold">
                 DC No: <strong>{getDCNumber(selectedDC)}</strong>
               </span>

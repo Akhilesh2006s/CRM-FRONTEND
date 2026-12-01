@@ -107,6 +107,7 @@ export default function AttendanceCard({ onChange }: { onChange?: () => void } =
         latitude: here.latitude,
         longitude: here.longitude,
         accuracy: here.accuracy,
+        locationStale: here.stale === true,
       });
       setCurrentAttendance(null);
       await stopDayTracking();

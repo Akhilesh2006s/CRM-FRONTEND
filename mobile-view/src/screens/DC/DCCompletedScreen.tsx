@@ -20,6 +20,7 @@ import ScreenShell from '../../ui/ScreenShell';
 import { Card, CardTitle, InfoRow, ActionRow, EmptyState } from '../../ui/Kit';
 import { Act } from '../../components/dc/DcUi';
 import { apiService, getApiUrl } from '../../services/api';
+import { returnStatusLabel } from '../../utils/returnStatus';
 
 // WebView for PDF/document display (like navbar iframe)
 let WebView: any;
@@ -317,7 +318,7 @@ export default function DCCompletedScreen({ navigation }: any) {
                     <View key={r._id} style={styles.returnCard}>
                       <Text style={styles.returnCardTitle}>Return #{r.returnNumber || r.returnId || r._id?.slice(-6)}</Text>
                       <Text style={styles.returnCardDate}>{formatDate(r.returnDate || r.createdAt)}</Text>
-                      <Text style={styles.returnCardStatus}>{r.status || '-'}</Text>
+                      <Text style={styles.returnCardStatus}>{r.statusLabel || returnStatusLabel(r.status) || '-'}</Text>
                       {r.evidencePhotos && Array.isArray(r.evidencePhotos) && r.evidencePhotos.length > 0 && (
                         <View style={styles.returnDocRow}>
                           {r.evidencePhotos.slice(0, 3).map((photoUrl: string, idx: number) => (

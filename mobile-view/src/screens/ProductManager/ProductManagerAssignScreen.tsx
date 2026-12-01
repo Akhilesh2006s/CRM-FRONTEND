@@ -10,7 +10,7 @@ import { showAlert } from '../../utils/showAlert';
 import ProductManagerScreen from './ProductManagerScreen';
 
 type Manager = { _id: string; name: string; email: string; phone?: string; productIds: string[] };
-type Product = { _id: string; name: string; assignedTo: { _id: string; name: string } | null };
+type Product = { _id: string; name: string; assignedTo: { _id: string; name: string } | null; owners?: Array<{ _id: string; name: string }> };
 type Overview = { managers: Manager[]; products: Product[] };
 
 /** Same flow as the web Assign products page (app/dashboard/product-managers/page.tsx). */
@@ -128,7 +128,7 @@ export default function ProductManagerAssignScreen({ navigation }: { navigation:
             <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
               {(overview?.products || []).map((product) => {
                 const on = selected.includes(product._id);
-                const taken = product.assignedTo && product.assignedTo._id !== manager?._id;
+                const others = (product.owners || (product.assignedTo ? [product.assignedTo] : [])).filter((o) => o._id !== manager?._id);
                 return (
                   <TouchableOpacity
                     key={product._id}
@@ -145,9 +145,9 @@ export default function ProductManagerAssignScreen({ navigation }: { navigation:
                     />
                     <View style={styles.choiceText}>
                       <Text style={styles.choiceName}>{product.name}</Text>
-                      {taken ? (
+                      {others.length ? (
                         <Text style={styles.choiceNote}>
-                          Currently with {product.assignedTo?.name}. Saving moves it here.
+                          Also with {others.map((o) => o.name).join(', ')}.
                         </Text>
                       ) : null}
                     </View>

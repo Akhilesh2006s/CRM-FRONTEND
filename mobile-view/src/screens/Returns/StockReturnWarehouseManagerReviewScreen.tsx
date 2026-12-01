@@ -1,628 +1,355 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Alert,
-  ActivityIndicator,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+/**
+ * Admin reconciliation of a stock return (V1.2 §9) — Admin / Super Admin.
+ * (Route name kept as StockReturnWarehouseManagerReview; the old Warehouse Manager
+ * approve / partial / reject step is gone — the server returns 410 for it.)
+ *
+ * Per line: Sent, BDE Return, Received (warehouse count), Discrepancy (BDE − received),
+ * Damaged (admin input, 0..received), Usable (received − damaged), Billable (sent − BDE return).
+ * Complete adds usable stock and credits the school. Admin may send back to the BDE
+ * (Submitted / Received) or back to the warehouse for a recount (Received).
+ * Warehouse roles are never shown these quantities: they get the blind receipt screen.
+ */
+import React, { useCallback, useEffect, useState } from 'react';
+import { View, Text, StyleSheet, Alert, Platform, Switch } from 'react-native';
 import { colors } from '../../theme/colors';
-import { typography } from '../../theme/typography';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
-import { EmptyState } from '../../ui/Kit';
-import { WebInput, WebButton, WebSelect, WebLabel } from '../../ui/WebPrimitives';
+import { WebInput, WebButton, WebLabel } from '../../ui/WebPrimitives';
+import { Card, CardTitle, InfoRow, ActionRow, EmptyState, ChipRow } from '../../ui/Kit';
 import { apiService } from '../../services/api';
-import { printReturnSlip } from '../../lib/returnSlip';
+import { useAuth } from '../../context/AuthContext';
+import { returnStatusLabel, returnStatusColor } from '../../utils/returnStatus';
+import StockReturnWarehouseVerifyScreen from './StockReturnWarehouseVerifyScreen';
 
-type ProductLine = {
-  id: string;
+type Line = {
+  _id: string;
   product: string;
-  productName: string;
   class: string;
-  productCategory: string;
   level: string;
   subject: string;
+  productCategory: string;
   specs: string;
-  soldQty: number;
-  fieldExecQty: number;
-  warehouseExecQty: number;
-  condition: string;
-  reason: string;
-  mismatchRemark: string;
-  managerDecision: string;
-  approvedQty: number;
-  stockBucket: string;
-  managerRemark: string;
+  sentQty: number;
+  returnQty: number;
+  receivedQty: number;
+  receivedRecorded: boolean;
+  damagedText: string;
+  storedUsable: number | null;
+  storedBillable: number | null;
+  creditQty: number | null;
 };
 
-type ReturnDetail = {
-  _id: string;
-  returnId?: string;
-  returnNumber?: number;
-  status?: string;
-  executiveName?: string;
-  customerName?: string;
-  schoolCode?: string;
-  returnDate?: string;
-  lrNumber?: string;
-  finYear?: string;
-  remarks?: string;
-  executiveRemarks?: string;
-  whReturnRemarks?: string;
-  verifiedBy?: { name?: string };
-  approvedBy?: { name?: string };
-  managerRemarks?: string;
-  rejectionReason?: string;
-  approvedAt?: string;
-  returnType?: string;
-  saleId?: string;
-  transport?: string;
-  dcOrderId?: { school_name?: string; school_code?: string };
-  products?: Array<{
-    product: string;
-    class?: string;
-    productCategory?: string;
-    subject?: string;
-    specs?: string;
-    level?: string;
-    soldQty: number;
-    returnQty: number;
-    receivedQty?: number;
-    condition?: string;
-    reason?: string;
-    mismatchRemark?: string;
-    quantityMismatch?: boolean;
-    managerDecision?: string;
-    approvedQty?: number;
-    stockBucket?: string;
-    managerRemark?: string;
-  }>;
-};
-
-const DECISION_OPTIONS = ['Approve', 'Partial Approve', 'Reject', 'Send Back'];
-/** Same buckets as web app/dashboard/returns/warehouse-manager/page.tsx */
-const STOCK_BUCKETS = ['Sellable', 'Marked by students', 'Wrong Print', 'Damaged', 'Expired', 'QC / Hold'];
-/** Warehouse conditions that map 1:1 onto a stock bucket (used as the default bucket). */
-const CONDITION_BUCKETS = ['Sellable', 'Marked by students', 'Wrong Print', 'Damaged', 'Expired'];
-
-/** The Warehouse Executive's "submit to manager" sets WAREHOUSE_MANAGER_PENDING. */
-function canDecide(status?: string) {
-  return status === 'WAREHOUSE_MANAGER_PENDING' || status === 'Received' || status === 'Pending Manager Approval';
+function errMsg(e: any, fallback: string) {
+  return e?.response?.data?.message || e?.message || fallback;
 }
 
-function statusLabel(status?: string) {
-  return status === 'WAREHOUSE_MANAGER_PENDING' ? 'Pending Manager Approval' : status || '—';
+function notify(title: string, message: string, onOk?: () => void) {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined') window.alert(`${title}\n\n${message}`);
+    onOk?.();
+    return;
+  }
+  Alert.alert(title, message, [{ text: 'OK', onPress: onOk }]);
 }
 
-function qtyDiff(field: number, wh: number) {
-  if (field === wh) return null;
-  return wh - field;
+function fmtDate(v?: string) {
+  if (!v) return '-';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '-';
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
-function InfoPair({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.infoPair}>
-      <Text style={styles.infoPairLabel}>{label}</Text>
-      <Text style={styles.infoPairValue}>{value}</Text>
-    </View>
-  );
+function dcCode(r: any) {
+  const dc = r?.dcId;
+  if (dc && typeof dc === 'object') return dc.dc_code || dc.dcCode || '-';
+  return r?.saleId || '-';
 }
 
-export default function StockReturnWarehouseManagerReviewScreen({ navigation, route }: any) {
+function num(v: any): number | null {
+  if (v === undefined || v === null || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+export default function StockReturnWarehouseManagerReviewScreen(props: any) {
+  const { user } = useAuth();
+  const role = String(user?.role || '').trim();
+  if (role === 'Warehouse Manager' || role === 'Warehouse Executive') {
+    // Blind view only — never render BDE return / discrepancy for the warehouse.
+    return <StockReturnWarehouseVerifyScreen {...props} />;
+  }
+  return <AdminReconcile {...props} />;
+}
+
+function AdminReconcile({ navigation, route }: any) {
   const returnId = route?.params?.returnId as string;
 
   const [loading, setLoading] = useState(true);
-  const [processing, setProcessing] = useState(false);
-  const [detail, setDetail] = useState<ReturnDetail | null>(null);
-  const [lines, setLines] = useState<ProductLine[]>([]);
-  const [managerRemarks, setManagerRemarks] = useState('');
-  const [rejectionReason, setRejectionReason] = useState('');
+  const [busy, setBusy] = useState<'' | 'complete' | 'resume' | 'sendback'>('');
+  const [detail, setDetail] = useState<any>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [noDamage, setNoDamage] = useState(false);
+  const [adminRemarks, setAdminRemarks] = useState('');
+  const [sendBackTo, setSendBackTo] = useState<'' | 'bde' | 'warehouse'>('');
+  const [sendBackReason, setSendBackReason] = useState('');
 
-  const readOnly = detail ? !canDecide(detail.status) : true;
+  const status = String(detail?.status || '');
+  const editable = status === 'Received';
+  const canSendBackBde = status === 'Submitted' || status === 'Received';
+  const canSendBackWarehouse = status === 'Received';
 
-  const loadDetail = useCallback(async () => {
+  const load = useCallback(async () => {
     if (!returnId) return;
     setLoading(true);
     try {
-      const data = (await apiService.get(
-        `/stock-returns/warehouse-manager/${returnId}`,
-      )) as ReturnDetail;
+      const data: any = await apiService.get(`/stock-returns/admin/${returnId}`);
       setDetail(data);
-      setManagerRemarks(data.managerRemarks || '');
-      setRejectionReason(data.rejectionReason || '');
+      setAdminRemarks(data?.adminRemarks || '');
+      const list = Array.isArray(data?.products) ? data.products : [];
       setLines(
-        (data.products || []).map((p, idx) => ({
-          id: `line-${idx}`,
-          product: p.product || '',
-          productName: p.level || '',
-          class: p.class || '',
-          productCategory: p.productCategory || '',
-          level: p.level || '',
-          subject: p.subject || '',
-          specs: p.specs || '',
-          soldQty: Number(p.soldQty) || 0,
-          fieldExecQty: Number(p.returnQty) || 0,
-          warehouseExecQty: Number(p.receivedQty) || 0,
-          condition: p.condition || '',
-          reason: p.reason || '',
-          mismatchRemark: p.mismatchRemark || '',
-          managerDecision: p.managerDecision || '',
-          approvedQty: Number(p.approvedQty) || 0,
-          stockBucket:
-            p.stockBucket ||
-            (CONDITION_BUCKETS.includes(String(p.condition || '')) ? String(p.condition) : ''),
-          managerRemark: p.managerRemark || '',
-        })),
+        list.map((p: any, i: number) => {
+          const dmg = num(p.damagedQty);
+          return {
+            _id: String(p._id || i),
+            product: String(p.product || ''),
+            class: String(p.class || ''),
+            level: String(p.level || ''),
+            subject: String(p.subject || ''),
+            productCategory: String(p.productCategory || ''),
+            specs: String(p.specs || ''),
+            sentQty: Number(p.sentQty) || 0,
+            returnQty: Number(p.returnQty) || 0,
+            receivedQty: Number(p.receivedQty) || 0,
+            receivedRecorded: !!p.receivedRecorded || p.receivedQty != null,
+            damagedText: dmg != null && dmg > 0 ? String(dmg) : '',
+            storedUsable: num(p.usableQty),
+            storedBillable: num(p.billableQty),
+            creditQty: num(p.creditQty),
+          };
+        }),
       );
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to load return', [
-        { text: 'OK', onPress: () => navigation.goBack() },
-      ]);
+      notify('Error', errMsg(e, 'Failed to load return'));
     } finally {
       setLoading(false);
     }
-  }, [returnId, navigation]);
+  }, [returnId]);
 
   useEffect(() => {
-    loadDetail();
-  }, [loadDetail]);
+    load();
+  }, [load]);
 
-  const updateLine = (lineId: string, patch: Partial<ProductLine>) => {
-    setLines((prev) =>
-      prev.map((l) => {
-        if (l.id !== lineId) return l;
-        const next = { ...l, ...patch };
-        if (patch.managerDecision === 'Approve') {
-          next.approvedQty = next.warehouseExecQty;
-        }
-        if (patch.managerDecision === 'Reject' || patch.managerDecision === 'Send Back') {
-          next.approvedQty = 0;
-          next.stockBucket = '';
-        }
-        if (patch.approvedQty != null && next.approvedQty > next.warehouseExecQty) {
-          Alert.alert('Validation', 'Approved qty cannot exceed warehouse received qty');
-          return l;
-        }
-        return next;
-      }),
-    );
+  const setDamaged = (l: Line, text: string) => {
+    const digits = text.replace(/[^0-9]/g, '');
+    const capped = digits !== '' && Number(digits) > l.receivedQty ? String(l.receivedQty) : digits;
+    setLines((prev) => prev.map((x) => (x._id === l._id ? { ...x, damagedText: capped } : x)));
   };
 
-  const validateLines = (): boolean => {
-    const withDecision = lines.filter((l) => l.managerDecision);
-    if (withDecision.length === 0) {
-      Alert.alert('Validation', 'Set a decision for at least one product line');
-      return false;
-    }
-    for (const l of withDecision) {
-      if (l.managerDecision === 'Approve' || l.managerDecision === 'Partial Approve') {
-        if (l.approvedQty <= 0) {
-          Alert.alert('Validation', `Approved qty required for ${l.product}`);
-          return false;
-        }
-        if (!l.stockBucket) {
-          Alert.alert('Validation', `Stock bucket required for ${l.product}`);
-          return false;
-        }
-        if (
-          !l.managerRemark.trim() &&
-          (l.managerDecision === 'Partial Approve' || l.approvedQty !== l.warehouseExecQty)
-        ) {
-          Alert.alert('Validation', `Reason is required for ${l.product} (partial approval or quantity override)`);
-          return false;
-        }
-      }
-      if (
-        (l.managerDecision === 'Reject' || l.managerDecision === 'Send Back') &&
-        !l.managerRemark.trim()
-      ) {
-        Alert.alert('Validation', `Remark required for ${l.product}`);
-        return false;
-      }
-    }
-    return true;
-  };
+  const damagedOf = (l: Line) => (noDamage ? 0 : Number(l.damagedText) || 0);
+  const usableOf = (l: Line) => (editable ? Math.max(0, l.receivedQty - damagedOf(l)) : l.storedUsable ?? Math.max(0, l.receivedQty - damagedOf(l)));
+  const billableOf = (l: Line) => l.storedBillable ?? Math.max(0, l.sentQty - l.returnQty);
+  const discrepancyOf = (l: Line) => l.returnQty - l.receivedQty;
 
-  const buildProductPayload = () =>
-    lines.map((l) => ({
-      product: l.product,
-      managerDecision: l.managerDecision,
-      approvedQty: l.approvedQty,
-      stockBucket: l.stockBucket,
-      managerRemark: l.managerRemark,
-    }));
-
-  const runAction = async (action: string, extra: Record<string, unknown> = {}) => {
-    if (!detail) return;
-    setProcessing(true);
-    try {
-      // Same payload shapes as web: reject sends no lines, send back only line remarks.
-      const products =
-        action === 'reject'
-          ? undefined
-          : action === 'send_back'
-            ? lines.map((l) => ({ product: l.product, managerRemark: l.managerRemark }))
-            : buildProductPayload();
-      await apiService.put(`/stock-returns/${detail._id}/manager-action`, {
-        action,
-        ...(products ? { products } : {}),
-        managerRemarks,
-        ...extra,
-      });
-      const hasPartialApproval = lines.some((line) => line.managerDecision === 'Partial Approve');
-      const message =
-        action === 'approve'
-          ? `Return ${hasPartialApproval ? 'partially approved' : 'approved'} successfully. Stock has been updated for the approved quantities.`
-          : action === 'reject'
-            ? 'Return rejected'
-            : 'Return sent back to warehouse executive';
-      Alert.alert(action === 'approve' ? 'Success' : 'Done', message, [
-        { text: 'OK', onPress: () => navigation.navigate('ReturnsWarehouseManager') },
-      ]);
-    } catch (e: any) {
-      Alert.alert('Error', e.message || 'Action failed');
-    } finally {
-      setProcessing(false);
-    }
-  };
-
-  const handleApprove = () => {
-    if (!validateLines()) return;
-    runAction('approve');
-  };
-
-  const handleRejectAll = () => {
-    if (!rejectionReason.trim()) {
-      Alert.alert('Validation', 'Enter rejection reason');
+  const complete = async () => {
+    if (!editable) return;
+    const totalDamaged = lines.reduce((s, l) => s + damagedOf(l), 0);
+    if (!noDamage && totalDamaged === 0) {
+      notify('Damaged qty', 'Enter the damaged quantity on the affected lines, or switch on "No damage".');
       return;
     }
-    runAction('reject', { rejectionReason });
+    setBusy('complete');
+    try {
+      await apiService.put(`/stock-returns/${detail._id}/admin-reconcile`, {
+        products: lines.map((l) => ({ _id: l._id, damagedQty: damagedOf(l) })),
+        confirmNoDamage: noDamage,
+        adminRemarks: adminRemarks.trim() || undefined,
+      });
+      notify('Completed', 'Usable stock was added and the school was credited.', () => load());
+    } catch (e: any) {
+      notify('Error', errMsg(e, 'Failed to complete the return'));
+    } finally {
+      setBusy('');
+    }
   };
 
-  const handleSendBack = () => {
-    if (!validateLines()) return;
-    runAction('send_back');
+  const resume = async () => {
+    setBusy('resume');
+    try {
+      await apiService.put(`/stock-returns/${detail._id}/admin-reconcile`, {});
+      notify('Completed', 'Reconciliation resumed and completed.', () => load());
+    } catch (e: any) {
+      notify('Error', errMsg(e, 'Failed to resume reconciliation'));
+    } finally {
+      setBusy('');
+    }
   };
 
-  const mismatchCount = useMemo(
-    () => lines.filter((l) => qtyDiff(l.fieldExecQty, l.warehouseExecQty) !== null).length,
-    [lines],
-  );
+  const sendBack = async () => {
+    if (!sendBackTo) return;
+    if (!sendBackReason.trim()) {
+      notify('Reason required', 'Enter the reason for sending this return back.');
+      return;
+    }
+    setBusy('sendback');
+    try {
+      await apiService.put(`/stock-returns/${detail._id}/send-back`, { reason: sendBackReason.trim(), to: sendBackTo });
+      notify('Sent back', sendBackTo === 'bde' ? 'The return was sent back to the BDE.' : 'The return was sent back to the warehouse for a recount.', () =>
+        navigation.goBack(),
+      );
+    } catch (e: any) {
+      notify('Error', errMsg(e, 'Failed to send back'));
+    } finally {
+      setBusy('');
+    }
+  };
 
-  if (loading || !detail) {
-    return <ScreenShell title="Return Review" loading>{null}</ScreenShell>;
+  if (loading) {
+    return <ScreenShell title="Returns Reconciliation" loading>{null}</ScreenShell>;
+  }
+  if (!detail) {
+    return (
+      <ScreenShell title="Returns Reconciliation">
+        <EmptyState icon="↩️" title="Return not found" />
+      </ScreenShell>
+    );
   }
 
-  const schoolName =
-    (detail.dcOrderId && typeof detail.dcOrderId === 'object'
-      ? detail.dcOrderId.school_name
-      : null) ||
-    detail.customerName ||
-    '-';
-  const schoolCode =
-    detail.schoolCode ||
-    (detail.dcOrderId && typeof detail.dcOrderId === 'object'
-      ? detail.dcOrderId.school_code
-      : null) ||
-    '—';
+  const label = detail.statusLabel || returnStatusLabel(status);
+  const t = {
+    sent: lines.reduce((s, l) => s + l.sentQty, 0),
+    ret: lines.reduce((s, l) => s + l.returnQty, 0),
+    rec: lines.reduce((s, l) => s + l.receivedQty, 0),
+    disc: lines.reduce((s, l) => s + discrepancyOf(l), 0),
+    dmg: lines.reduce((s, l) => s + damagedOf(l), 0),
+    usable: lines.reduce((s, l) => s + usableOf(l), 0),
+    billable: lines.reduce((s, l) => s + billableOf(l), 0),
+  };
 
   return (
-    <ScreenShell
-      title="Return Review"
-      subtitle={`Return No. ${detail.returnNumber ?? detail.returnId} · ${schoolName}${
-        readOnly ? ` (${statusLabel(detail.status)} — view only)` : ''
-      }`}
-      loading={false}
-    >
-        <Text style={styles.rolesLine}>
-          Field Executive: {detail.executiveName || '—'} · Warehouse Executive:{' '}
-          {detail.verifiedBy?.name || '—'}
-        </Text>
+    <ScreenShell title="Returns Reconciliation" subtitle={editable ? 'Enter damaged qty and complete' : label}>
+      <Card>
+        <CardTitle title={detail.returnId || `#${String(detail._id).slice(-6)}`} subtitle={detail.customerName || undefined} badge={label} />
+        <View style={[styles.statusBar, { backgroundColor: returnStatusColor(status) }]} />
+        <InfoRow label="School Code" value={detail.schoolCode || '-'} />
+        <InfoRow label="DC No" value={dcCode(detail)} />
+        <InfoRow label="LR No" value={detail.lrNumber || '-'} />
+        <InfoRow label="LR Date" value={fmtDate(detail.lrDate)} />
+        <InfoRow label="Return Date" value={fmtDate(detail.returnDate)} />
+        <InfoRow label="BDE" value={detail.executiveName || '-'} />
+        {detail.whReturnRemarks ? <InfoRow label="Warehouse remarks" value={detail.whReturnRemarks} /> : null}
+        {detail.sentBackReason ? <InfoRow label="Sent back reason" value={detail.sentBackReason} /> : null}
+      </Card>
 
-        {mismatchCount > 0 ? (
-          <View style={styles.mismatchBanner}>
-            <Ionicons name="warning-outline" size={18} color="#92400E" />
-            <Text style={styles.mismatchBannerText}>
-              {mismatchCount} line(s) have different Field Executive vs Warehouse Executive
-              quantities. Review carefully before approving.
-            </Text>
+      {status === 'Submitted' ? (
+        <Card>
+          <Text style={styles.note}>Waiting for the warehouse to record the received quantities.</Text>
+        </Card>
+      ) : null}
+
+      <PageSection title={`Lines (${lines.length})`}>
+        {lines.length === 0 ? <EmptyState icon="📦" title="No lines on this return" /> : null}
+        {lines.map((l) => {
+          const disc = discrepancyOf(l);
+          return (
+            <Card key={l._id}>
+              <CardTitle title={l.product || '-'} subtitle={[l.class && `Class ${l.class}`, l.level, l.productCategory].filter(Boolean).join(' · ') || undefined} />
+              {l.subject || l.specs ? <InfoRow label="Details" value={[l.subject, l.specs].filter(Boolean).join(' · ')} /> : null}
+              <InfoRow label="Sent" value={String(l.sentQty)} />
+              <InfoRow label="BDE Return" value={String(l.returnQty)} />
+              <InfoRow label="Received" value={l.receivedRecorded ? String(l.receivedQty) : '-'} />
+              {l.receivedRecorded ? (
+                <InfoRow
+                  label="Discrepancy"
+                  value={<Text style={[styles.val, disc !== 0 && styles.warn]}>{String(disc)}</Text>}
+                />
+              ) : null}
+              {editable && !noDamage ? (
+                <>
+                  <WebLabel>{`Damaged (0 – ${l.receivedQty})`}</WebLabel>
+                  <WebInput value={l.damagedText} onChangeText={(v) => setDamaged(l, v)} keyboardType="number-pad" placeholder="0" />
+                </>
+              ) : (
+                <InfoRow label="Damaged" value={String(damagedOf(l))} />
+              )}
+              <InfoRow label="Usable" value={String(usableOf(l))} bold />
+              <InfoRow label="Billable" value={String(billableOf(l))} bold />
+              {l.creditQty != null ? <InfoRow label="Credited" value={String(l.creditQty)} /> : null}
+            </Card>
+          );
+        })}
+      </PageSection>
+
+      <Card>
+        <CardTitle title="Totals" />
+        <InfoRow label="Sent" value={String(t.sent)} />
+        <InfoRow label="BDE Return" value={String(t.ret)} />
+        <InfoRow label="Received" value={String(t.rec)} />
+        <InfoRow label="Discrepancy" value={<Text style={[styles.val, t.disc !== 0 && styles.warn]}>{String(t.disc)}</Text>} />
+        <InfoRow label="Damaged" value={String(t.dmg)} />
+        <InfoRow label="Usable" value={String(t.usable)} bold />
+        <InfoRow label="Billable" value={String(t.billable)} bold />
+      </Card>
+
+      {editable ? (
+        <Card>
+          <View style={styles.switchRow}>
+            <Text style={styles.switchLabel}>No damage</Text>
+            <Switch value={noDamage} onValueChange={setNoDamage} />
           </View>
-        ) : null}
+          <WebLabel>Admin remarks</WebLabel>
+          <WebInput value={adminRemarks} onChangeText={setAdminRemarks} placeholder="Optional" multiline />
+          <ActionRow>
+            <WebButton title="Complete" variant="success" onPress={complete} loading={busy === 'complete'} disabled={!!busy} />
+          </ActionRow>
+        </Card>
+      ) : null}
 
-        <PageSection title="Return summary">
-          <View style={styles.summaryGrid}>
-            <InfoPair label="School" value={schoolName} />
-            <InfoPair label="School code" value={schoolCode} />
-            <InfoPair label="LR No" value={detail.lrNumber || '—'} />
-            <InfoPair label="Status" value={statusLabel(detail.status)} />
-          </View>
-          {detail.executiveRemarks ? (
-            <InfoPair label="Field exec remarks" value={detail.executiveRemarks} />
-          ) : null}
-          {detail.whReturnRemarks ? (
-            <InfoPair label="Warehouse exec remarks" value={detail.whReturnRemarks} />
-          ) : null}
-          {detail.remarks ? (
-            <InfoPair label="Return remarks" value={detail.remarks} />
-          ) : null}
-          {detail.managerRemarks ? (
-            <InfoPair label="Manager remarks" value={detail.managerRemarks} />
-          ) : null}
-          {detail.rejectionReason ? (
-            <View style={styles.rejectionBox}>
-              <Text style={styles.rejectionLabel}>Rejection reason</Text>
-              <Text style={styles.rejectionValue}>{detail.rejectionReason}</Text>
-            </View>
-          ) : null}
-          {detail.approvedBy?.name ? (
-            <Text style={styles.processedBy}>
-              Processed by {detail.approvedBy.name}
-              {detail.approvedAt
-                ? ` on ${new Date(detail.approvedAt).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true })}`
-                : ''}
-            </Text>
-          ) : null}
-        </PageSection>
+      {status === 'Reconciling' ? (
+        <Card>
+          <Text style={styles.note}>Reconciliation was interrupted. Resume to finish adding stock and crediting the school.</Text>
+          <ActionRow>
+            <WebButton title="Resume" onPress={resume} loading={busy === 'resume'} disabled={!!busy} />
+          </ActionRow>
+        </Card>
+      ) : null}
 
-        <PageSection title="Compare quantities">
-          <Text style={styles.hint}>Field vs Warehouse Executive. Approve full/partial or reject per line.</Text>
+      {!editable && detail.adminRemarks ? (
+        <Card>
+          <InfoRow label="Admin remarks" value={detail.adminRemarks} />
+        </Card>
+      ) : null}
 
-          {lines.length === 0 ? (
-            <EmptyState icon="📦" title="No product lines" />
-          ) : (
-            lines.map((line) => {
-              const diff = qtyDiff(line.fieldExecQty, line.warehouseExecQty);
-              const mismatch = diff !== null && diff !== 0;
-              const decisionLocked =
-                readOnly ||
-                line.managerDecision === 'Reject' ||
-                line.managerDecision === 'Send Back';
-              return (
-                <View
-                  key={line.id}
-                  style={[styles.lineCard, mismatch && styles.lineCardMismatch]}
-                >
-                  <Text style={styles.lineProduct}>{line.product || '—'}</Text>
-                  <Text style={styles.lineMeta}>
-                    {[line.class ? `Class ${line.class}` : '', line.productCategory, line.level, line.subject || line.specs]
-                      .filter(Boolean)
-                      .join(' · ') || '—'}
-                  </Text>
-                  <InfoPair label="Sold" value={String(line.soldQty)} />
-
-                  <View style={styles.groupBlue}>
-                    <Text style={styles.groupTitle}>Field BDE</Text>
-                    <InfoPair label="Return Qty" value={String(line.fieldExecQty)} />
-                    <InfoPair label="Reason" value={line.reason || '—'} />
-                  </View>
-
-                  <View style={styles.groupOrange}>
-                    <Text style={styles.groupTitle}>Warehouse Executive</Text>
-                    <InfoPair label="Received Qty" value={String(line.warehouseExecQty)} />
-                    <InfoPair label="Condition" value={line.condition || '—'} />
-                    <InfoPair
-                      label="Diff"
-                      value={diff === null ? '—' : diff > 0 ? `+${diff}` : String(diff)}
-                    />
-                  </View>
-
-                  <View style={styles.groupGreen}>
-                    <Text style={styles.groupTitle}>Manager decision</Text>
-                    <WebLabel>Decision</WebLabel>
-                    <WebSelect
-                      placeholder="Decision"
-                      value={line.managerDecision}
-                      onValueChange={(v) => updateLine(line.id, { managerDecision: v })}
-                      items={DECISION_OPTIONS.map((d) => ({ label: d, value: d }))}
-                      disabled={readOnly}
-                    />
-                    <WebLabel>Approved Qty</WebLabel>
-                    <WebInput
-                      value={String(line.approvedQty || 0)}
-                      onChangeText={(v) => {
-                        const cleaned = v.replace(/\D/g, '');
-                        updateLine(line.id, {
-                          approvedQty: cleaned === '' ? 0 : Number(cleaned),
-                        });
-                      }}
-                      keyboardType="number-pad"
-                      editable={
-                        !readOnly &&
-                        !!line.managerDecision &&
-                        line.managerDecision !== 'Reject' &&
-                        line.managerDecision !== 'Send Back'
-                      }
-                      style={
-                        decisionLocked || !line.managerDecision
-                          ? styles.readonly
-                          : undefined
-                      }
-                    />
-                    <WebLabel>Bucket</WebLabel>
-                    <WebSelect
-                      placeholder="Bucket"
-                      value={line.stockBucket}
-                      onValueChange={(v) => updateLine(line.id, { stockBucket: v })}
-                      items={STOCK_BUCKETS.map((b) => ({ label: b, value: b }))}
-                      disabled={decisionLocked}
-                    />
-                    <WebLabel>Remark</WebLabel>
-                    <WebInput
-                      value={line.managerRemark}
-                      onChangeText={(v) => updateLine(line.id, { managerRemark: v })}
-                      placeholder="Remark"
-                      editable={!readOnly}
-                      style={readOnly ? styles.readonly : undefined}
-                    />
-                  </View>
-                </View>
-              );
-            })
-          )}
-        </PageSection>
-
-        <PageSection title="Remarks">
-          <WebLabel>Manager remarks</WebLabel>
-          <WebInput
-            value={managerRemarks}
-            onChangeText={setManagerRemarks}
-            multiline
-            numberOfLines={3}
-            editable={!readOnly}
-            style={[styles.textArea, readOnly ? styles.readonly : null]}
+      {canSendBackBde || canSendBackWarehouse ? (
+        <PageSection title="Send back">
+          <ChipRow
+            items={[
+              ...(canSendBackBde ? [{ key: 'bde', label: 'To BDE' }] : []),
+              ...(canSendBackWarehouse ? [{ key: 'warehouse', label: 'To warehouse (recount)' }] : []),
+            ]}
+            value={sendBackTo}
+            onChange={(k) => setSendBackTo(k as 'bde' | 'warehouse')}
           />
-
-          {readOnly && detail.rejectionReason ? (
-            <View style={styles.rejectionBox}>
-              <Text style={styles.rejectionLabel}>Rejection reason</Text>
-              <Text style={styles.rejectionValue}>{detail.rejectionReason}</Text>
-            </View>
-          ) : !readOnly ? (
+          {sendBackTo ? (
             <>
-              <WebLabel>Rejection reason (for reject entire return)</WebLabel>
-              <WebInput
-                value={rejectionReason}
-                onChangeText={setRejectionReason}
-                multiline
-                numberOfLines={3}
-                placeholder="Required only when rejecting the full return"
-                style={styles.textArea}
-              />
+              <WebLabel>Reason *</WebLabel>
+              <WebInput value={sendBackReason} onChangeText={setSendBackReason} placeholder="Reason" multiline />
+              <ActionRow>
+                <WebButton title="Cancel" variant="outline" onPress={() => setSendBackTo('')} disabled={!!busy} />
+                <WebButton title="Send Back" variant="destructive" onPress={sendBack} loading={busy === 'sendback'} disabled={!!busy} />
+              </ActionRow>
             </>
           ) : null}
         </PageSection>
-
-        <View style={styles.footerRow}>
-          <View style={styles.footerCell}>
-          <WebButton
-            title="Print Slip"
-            variant="outline"
-            onPress={() =>
-              printReturnSlip(
-                {
-                  returnId: detail.returnId,
-                  saleId: detail.saleId,
-                  returnType: detail.returnType,
-                  status: statusLabel(detail.status),
-                  executiveName: detail.executiveName,
-                  customerName: schoolName,
-                  schoolCode,
-                  returnDate: detail.returnDate,
-                  lrNumber: detail.lrNumber,
-                  transport: detail.transport,
-                  products: lines.map((l) => ({
-                    product: l.product,
-                    class: l.class,
-                    productCategory: l.productCategory,
-                    level: l.level,
-                    subject: l.subject,
-                    specs: l.specs,
-                    returnQty: l.fieldExecQty,
-                    receivedQty: l.warehouseExecQty,
-                    condition: l.condition,
-                    reason: l.reason,
-                  })),
-                },
-                { showReceived: true },
-              ).catch((e: any) => Alert.alert('Print', e?.message || 'Could not create the return slip'))
-            }
-          />
-          </View>
-          <View style={styles.footerCell}>
-            <WebButton
-              title="Back to list"
-              variant="outline"
-              onPress={() => navigation.navigate('ReturnsWarehouseManager')}
-            />
-          </View>
-        </View>
-        {!readOnly ? (
-          <>
-            <View style={styles.footerRow}>
-              <View style={styles.footerCell}>
-                <WebButton
-                  title="Send back"
-                  variant="outline"
-                  onPress={handleSendBack}
-                  disabled={processing}
-                />
-              </View>
-              <View style={styles.footerCell}>
-                <WebButton
-                  title="Reject all"
-                  variant="destructive"
-                  onPress={handleRejectAll}
-                  disabled={processing}
-                />
-              </View>
-            </View>
-            <WebButton
-              title={processing ? 'Processing…' : 'Approve (full / partial)'}
-              onPress={handleApprove}
-              disabled={processing}
-              loading={processing}
-            />
-          </>
-        ) : null}
+      ) : null}
+      <View style={{ height: 24 }} />
     </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  rolesLine: { fontSize: 13, color: colors.textSecondary, marginBottom: 12 },
-  mismatchBanner: {
-    flexDirection: 'row',
-    gap: 8,
-    alignItems: 'flex-start',
-    backgroundColor: '#FFFBEB',
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 12,
-  },
-  mismatchBannerText: { flex: 1, fontSize: 13, color: '#78350F', lineHeight: 18 },
-  hint: { fontSize: 13, color: colors.textTertiary, marginBottom: 12 },
-  summaryGrid: {},
-  infoPair: { flexDirection: 'row', paddingVertical: 4, gap: 8 },
-  infoPairLabel: { width: 110, fontSize: 13, color: colors.textTertiary },
-  infoPairValue: { flex: 1, fontSize: 14, color: colors.textPrimary },
-  rejectionBox: {
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    backgroundColor: '#FEF2F2',
-    borderRadius: 10,
-    padding: 12,
-    marginTop: 8,
-  },
-  rejectionLabel: { fontSize: 13, fontWeight: '700', color: '#991B1B' },
-  rejectionValue: { marginTop: 4, fontSize: 13, color: '#7F1D1D' },
-  processedBy: { fontSize: 13, color: colors.textTertiary, marginTop: 8 },
-  lineCard: {
-    borderWidth: 1,
-    borderColor: '#EEF2F7',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-  },
-  lineMeta: { fontSize: 13, color: colors.textSecondary, marginBottom: 6 },
-  lineCardMismatch: { borderColor: '#FDE68A', borderLeftWidth: 4 },
-  lineProduct: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, marginBottom: 2 },
-  groupBlue: { borderTopWidth: 1, borderTopColor: '#EEF2F7', paddingTop: 8, marginTop: 8 },
-  groupOrange: { borderTopWidth: 1, borderTopColor: '#EEF2F7', paddingTop: 8, marginTop: 8 },
-  groupGreen: { borderTopWidth: 1, borderTopColor: '#EEF2F7', paddingTop: 8, marginTop: 8 },
-  groupTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textTertiary,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 4,
-  },
-  readonly: { backgroundColor: colors.backgroundMuted },
-  textArea: { minHeight: 80, textAlignVertical: 'top' },
-  footerRow: { flexDirection: 'row', gap: 8 },
-  footerCell: { flex: 1 },
+  statusBar: { height: 3, borderRadius: 2, marginVertical: 6 },
+  note: { fontSize: 13, color: colors.textSecondary },
+  val: { fontSize: 14, color: colors.textPrimary },
+  warn: { color: colors.error, fontWeight: '700' },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
+  switchLabel: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
 });

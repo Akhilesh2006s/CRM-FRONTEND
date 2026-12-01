@@ -25,6 +25,7 @@ type SampleRequest = {
   school_name: string
   products: SampleProduct[]
   purpose: string
+  extraBoxes?: number
   status: 'Pending' | 'Accepted' | 'Rejected'
   createdAt: string
   accepted_at?: string
@@ -137,6 +138,7 @@ export default function MySamplesPage() {
                       <p className="font-semibold">{request.school_name}</p>
                       <p className="text-sm text-neutral-600">Code: {request.request_code}</p>
                       <p className="text-sm text-neutral-600">Purpose: {request.purpose}</p>
+                      <p className="text-sm text-neutral-600">Extra boxes: {request.extraBoxes ?? 2}</p>
                     </div>
                     <span
                       className={`px-2 py-1 rounded text-xs font-semibold shrink-0 ${getStatusColor(request.status)}`}

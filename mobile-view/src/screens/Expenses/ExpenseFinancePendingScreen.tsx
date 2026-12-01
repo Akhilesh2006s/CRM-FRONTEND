@@ -9,8 +9,9 @@ import { apiService } from '../../services/api';
 import { type ApprovalExpense, type ExpensePerson, firstLevelApprovedBy } from '../../lib/expenseApproval';
 import ExpenseDateFilterBar from '../../components/expenses/ExpenseDateFilterBar';
 import { EMPTY_EXPENSE_FILTER, expenseYears, filterExpenses } from '../../lib/expenseDateFilter';
+import { expenseCycleText, roadKmText, type ExpenseCycleFields } from '../../lib/expenseCycle';
 
-type Expense = ApprovalExpense & {
+type Expense = ApprovalExpense & ExpenseCycleFields & {
   _id: string;
   title: string;
   amount: number;
@@ -158,11 +159,12 @@ export default function ExpenseFinancePendingScreen({ navigation }: any) {
             <InfoRow label="Employee" value={(expense.employee || expense.employeeId || expense.trainerId)?.name || 'Unknown'} />
             <InfoRow label="Category" value={expense.category || 'General'} />
             <InfoRow label="Raised" value={formatDate(expense.createdAt)} />
+            <InfoRow label="Cycle" value={expenseCycleText(expense)} />
             <InfoRow label="Claimed" value={`₹${money(expense.employeeAmount ?? expense.amount)}`} />
             <InfoRow label="First level" value={`${firstLevelApprovedBy(expense)?.name || '-'} · ₹${money(expense.firstLevelApprovedAmount)}`} />
             {expense.category?.toLowerCase() === 'travel' ? (
               <>
-                <InfoRow label="GPS KM" value={money(expense.trackedDistanceKm ?? 0)} />
+                <InfoRow label="GPS KM" value={roadKmText(expense, money)} />
                 <InfoRow label="Employee KM" value={money(expense.approxKms)} />
                 <InfoRow label="GPS amount" value={typeof expense.gpsAmount === 'number' ? `₹${money(expense.gpsAmount)}` : '-'} />
               </>

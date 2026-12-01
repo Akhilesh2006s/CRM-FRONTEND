@@ -25,6 +25,8 @@ import {
 } from '../../lib/leaveTypes';
 
 import DateField from '../../ui/DateField';
+import { captureSubmitGps } from '../../services/location';
+import { showAlert } from '../../utils/showAlert';
 export default function LeaveListScreen({ navigation }: any) {
   const { user } = useAuth();
   const [leaves, setLeaves] = useState<any[]>([]);
@@ -92,7 +94,11 @@ export default function LeaveListScreen({ navigation }: any) {
 
     setSubmitting(true);
     try {
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) showAlert('Location', gpsWarning);
       await apiService.post('/leaves/create', {
+        gps,
         employeeId: user?._id,
         startDate,
         endDate: effectiveEndDate,

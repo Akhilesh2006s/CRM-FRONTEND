@@ -200,11 +200,21 @@ function ensureTrackingNav(
         { label: 'Home Locations', href: '/dashboard/tracking/homes' },
         { label: 'Field Approvals', href: '/dashboard/tracking/approvals' },
         { label: 'Field Approvers', href: '/dashboard/tracking/approvers' },
+        { label: 'Distance Exceptions', href: '/dashboard/tracking/distance-exceptions' },
         { label: 'Office Locations', href: '/dashboard/settings/offices' },
       ],
     }
   } else if (TEAM_ATTENDANCE_ROLES.has(r)) {
-    entry = { label: 'Field Approvals', icon: MapPin, href: '/dashboard/tracking/approvals' }
+    entry = {
+      label: 'Field Tracking',
+      icon: MapPin,
+      children: [
+        { label: 'Field Approvals', href: '/dashboard/tracking/approvals' },
+        { label: 'Distance Exceptions', href: '/dashboard/tracking/distance-exceptions' },
+      ],
+    }
+  } else if (r === 'Finance Manager') {
+    entry = { label: 'Distance Exceptions', icon: MapPin, href: '/dashboard/tracking/distance-exceptions' }
   }
   if (!entry) return nav
   const at = nav.findIndex((item) => item.label === 'Settings' || item.label === 'Sign out')
@@ -562,6 +572,14 @@ const NAV: NavItem[] = [
     children: [{ label: 'Assign Hierarchy', href: '/dashboard/hierarchy' }],
   },
   {
+    label: 'Zones & Targets',
+    icon: MapPin,
+    children: [
+      { label: 'Move Zone', href: '/dashboard/coordinator-zones' },
+      { label: 'Team Targets', href: '/dashboard/targets/team' },
+    ],
+  },
+  {
     label: 'Product Managers',
     icon: Package,
     children: [{ label: 'Assign Products', href: '/dashboard/product-managers' }],
@@ -581,7 +599,6 @@ const NAV: NavItem[] = [
       { label: 'Add Trainer', href: '/dashboard/training/trainers/new' },
       { label: 'Active Trainers', href: '/dashboard/training/trainers/active' },
       { label: 'Trainers Dashboard', href: '/dashboard/training/dashboard' },
-      { label: 'Assign Training/Service', href: '/dashboard/training/assign' },
       { label: 'Training Requests', href: '/dashboard/training/requests' },
       { label: 'Trainings List', href: '/dashboard/training/list' },
       { label: 'Services List', href: '/dashboard/training/services' },
@@ -616,6 +633,7 @@ const NAV: NavItem[] = [
     children: [
       { label: 'Employee Returns List', href: '/dashboard/returns/employees' },
       { label: 'Warehouse Returns List', href: '/dashboard/returns/warehouse' },
+      { label: 'Returns Reconciliation', href: '/dashboard/returns/admin', adminOnly: true },
     ],
   },
   {
@@ -1198,8 +1216,10 @@ export function Sidebar() {
         icon: GraduationCap,
         children: [
           { label: 'Training Request', href: '/dashboard/training/request', icon: PlusCircle },
+          { label: 'School Trainings', href: '/dashboard/training/school-trainings', icon: CheckCircle2 },
         ],
       },
+      { label: 'My Targets', icon: TrendingUp, href: '/dashboard/targets/my' },
       {
         label: 'View Tickets',
         icon: AlertCircle,
@@ -1279,6 +1299,7 @@ export function Sidebar() {
         }
         return item
       })
+    finalNav.splice(1, 0, { label: 'My Zones', icon: MapPin, href: '/dashboard/coordinator-zones/my' })
   } else if (isSeniorCoordinator) {
     // Senior Coordinator: only Dashboard, Clients (non-admin pages), Warehouse (all pages), Settings, Sign out.
     // Reports, Payments, Training & Services, Users/Employees are removed.
@@ -1292,6 +1313,7 @@ export function Sidebar() {
       }
       return item
     })
+    finalNav.splice(1, 0, { label: 'My Zones', icon: MapPin, href: '/dashboard/coordinator-zones/my' })
   } else if (isExecutiveManager) {
     // Zonal Managers need the same day-to-day DC, client, and lead workspaces
     // as the BDEs they supervise, in addition to their approval queues.
@@ -1359,6 +1381,7 @@ export function Sidebar() {
         href: `/dashboard/executive-managers/${user?._id || ''}/leaves`,
       },
       { label: 'Attendance', icon: Clock, href: '/dashboard/employees/attendance' },
+      { label: 'Team Targets', icon: TrendingUp, href: '/dashboard/targets/team' },
       { label: 'Sign out', icon: LogOut, href: '/auth/login' },
     ]
   } else if (isHierarchyRole) {
@@ -1369,6 +1392,7 @@ export function Sidebar() {
     finalNav = [
       { label: 'My Dashboard', icon: LayoutDashboard, href: home },
       { label: 'Attendance', icon: Clock, href: '/dashboard/employees/attendance' },
+      { label: 'Team Targets', icon: TrendingUp, href: '/dashboard/targets/team' },
       {
         label: 'Settings',
         icon: Settings,
@@ -1385,7 +1409,7 @@ export function Sidebar() {
         label: 'Training & Services',
         icon: GraduationCap,
         children: [
-          { label: 'Training & Services (Active / Upcoming)', href: '/dashboard/training/trainer/my', icon: Clock },
+          { label: 'My Schools', href: '/dashboard/training/trainer/my', icon: Building2 },
           { label: 'Completed Training & Services', href: '/dashboard/training/trainer/completed', icon: CheckCircle2 },
           { label: 'Training Request', href: '/dashboard/training/request', icon: PlusCircle },
         ],

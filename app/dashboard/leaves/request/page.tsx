@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { todayDateString, isBeforeToday } from '@/lib/todayDate'
 import { LEAVE_TYPE_OPTIONS, LEAVE_DAY_TYPES, HALF_DAY_SESSIONS, leaveDayCount, formatLeaveDays } from '@/lib/leaveTypes'
 import type { LeaveAllocation, LeaveBalance } from '@/lib/leavePolicy'
@@ -104,7 +105,10 @@ export default function LeaveRequestPage() {
         endDate: effectiveEndDate,
         reason: form.reason,
       }
-      await apiRequest('/leaves/create', { method: 'POST', body: JSON.stringify(payload) })
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps()
+      if (gpsWarning) toast.warning(gpsWarning)
+      await apiRequest('/leaves/create', { method: 'POST', body: JSON.stringify({ ...payload, gps }) })
       toast.success('Leave request submitted successfully!')
       router.push('/dashboard/leaves/approved?submitted=1')
     } catch (e: unknown) {

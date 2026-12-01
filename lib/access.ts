@@ -242,14 +242,18 @@ export function canAccessPath(
   if (['vendor', 'partner'].includes(role) && (pathname === '/dashboard/dcs' || pathname.startsWith('/dashboard/dcs/'))) {
     return false
   }
-  // Monthly payroll is run by the HR Manager (Super Admin passes above).
+  // Monthly payroll is run by the HR Manager and Admin (Super Admin passes above); only Admin / Super Admin edit days.
   if (pathname === '/dashboard/employees/payroll' || pathname.startsWith('/dashboard/employees/payroll/')) {
-    return role === 'hr manager'
+    return role === 'hr manager' || role === 'admin'
   }
   // Field tracking: Admin / Super Admin (or the Field Tracking permission) see everyone. Reporting
   // managers approve their team's field visits and check-out reviews; the API scopes the rows.
   if (matchesRoute(pathname, '/dashboard/tracking/approvals')) {
     return role === 'admin' || TEAM_ATTENDANCE_ROLES.has(user.role) || hasPermission(user, 'tracking.field_days.page.view')
+  }
+  // Daily distance exceptions (spec 3.4): Admin, Finance Manager and team heads (API scopes the rows).
+  if (matchesRoute(pathname, '/dashboard/tracking/distance-exceptions')) {
+    return role === 'admin' || user.role === 'Finance Manager' || TEAM_ATTENDANCE_ROLES.has(user.role) || hasPermission(user, 'tracking.field_days.page.view')
   }
   if (matchesRoute(pathname, '/dashboard/tracking/approvers')) {
     return role === 'admin' || hasPermission(user, 'tracking.approvers.page.view')
@@ -267,6 +271,24 @@ export function canAccessPath(
   // PJP: Sales, Trainers, managers and Admin plan visits; Team PJP is for team heads (the API scopes rows).
   if (matchesRoute(pathname, '/dashboard/pjp/team')) return PJP_TEAM_ROLES.has(user.role) || role === 'admin'
   if (matchesRoute(pathname, '/dashboard/pjp')) return PJP_ROLES.has(user.role) || role === 'admin'
+  // V1.2 §8, §12: BDE targets, school trainings, coordinator zones and the trainer's schools (the API scopes rows).
+  if (matchesRoute(pathname, '/dashboard/targets/my')) return BDE_ROLES.has(role)
+  if (matchesRoute(pathname, '/dashboard/targets/team')) {
+    return role === 'admin' || ['Executive Manager', 'Regional Manager', 'Regional Head', 'National Head'].includes(String(user.role || ''))
+  }
+  if (matchesRoute(pathname, '/dashboard/training/school-trainings')) return BDE_ROLES.has(role) || role === 'admin'
+  if (matchesRoute(pathname, '/dashboard/coordinator-zones/my')) return role === 'coordinator' || role === 'senior coordinator'
+  if (matchesRoute(pathname, '/dashboard/coordinator-zones')) return role === 'admin'
+  if (matchesRoute(pathname, '/dashboard/training/trainer/my')) return role === 'trainer' || role === 'admin'
+  // V1.2 §8, §12: BDE targets, school trainings, coordinator zones and the trainer's schools (the API scopes rows).
+  if (matchesRoute(pathname, '/dashboard/targets/my')) return BDE_ROLES.has(role)
+  if (matchesRoute(pathname, '/dashboard/targets/team')) {
+    return role === 'admin' || ['Executive Manager', 'Regional Manager', 'Regional Head', 'National Head'].includes(user.role)
+  }
+  if (matchesRoute(pathname, '/dashboard/training/school-trainings')) return BDE_ROLES.has(role) || role === 'admin'
+  if (matchesRoute(pathname, '/dashboard/coordinator-zones/my')) return role === 'coordinator' || role === 'senior coordinator'
+  if (matchesRoute(pathname, '/dashboard/coordinator-zones')) return role === 'admin'
+  if (matchesRoute(pathname, '/dashboard/training/trainer/my')) return role === 'trainer' || role === 'admin'
   // Every employee sees and records their own attendance.
   if (pathname === '/dashboard/attendance' || pathname.startsWith('/dashboard/attendance/')) {
     return !['vendor', 'partner', 'franchise'].includes(role)

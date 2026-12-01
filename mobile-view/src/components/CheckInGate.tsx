@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, AppState, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { apiService } from '../services/api';
 import { startDayTracking, syncDayTracking } from '../services/tracking';
@@ -13,8 +13,13 @@ const NO_CHECK_IN_ROLES = new Set(['Super Admin', 'Vendor', 'Partner', 'Franchis
 type Missed = {
   visits: { _id: string; schoolName: string; entryAt: string }[];
   attendances: { _id: string; startTime: string }[];
+  /** Days the system closed at midnight because End Day was not done (giving a reason is optional). */
+  autoClosed?: { _id: string; startTime: string; endTime: string }[];
   count: number;
 };
+
+/** Auto-closed days already shown in this app session (the notice never blocks the day). */
+const seenAutoClosed = new Set<string>();
 
 /**
  * Holds the app on Start Day (selfie) until today's attendance exists. Checked again when the
@@ -24,7 +29,7 @@ type Missed = {
 export default function CheckInGate({ children }: { children: React.ReactNode }) {
   const { user, checkAuth } = useAuth();
   const exempt = !user || NO_CHECK_IN_ROLES.has(String(user.role || ''));
-  const [state, setState] = useState<'checking' | 'missed' | 'needed' | 'done'>(exempt ? 'done' : 'checking');
+  const [state, setState] = useState<'checking' | 'missed' | 'autoClosed' | 'needed' | 'done'>(exempt ? 'done' : 'checking');
   const [missed, setMissed] = useState<Missed | null>(null);
 
   const check = useCallback(async () => {
@@ -37,6 +42,12 @@ export default function CheckInGate({ children }: { children: React.ReactNode })
       }
       const res = await apiService.get('/attendance/today');
       void syncDayTracking(res?.attendance);
+      // Before today's Start Day: tell once about a day the system closed at midnight.
+      const unseen = res?.checkedIn ? [] : (pending?.autoClosed || []).filter((d) => !seenAutoClosed.has(d._id));
+      if (unseen.length) {
+        setMissed({ ...pending!, autoClosed: unseen });
+        return setState('autoClosed');
+      }
       setState(res?.checkedIn ? 'done' : 'needed');
     } catch {
       // Never lock the app out when the server can't answer.
@@ -108,6 +119,41 @@ export default function CheckInGate({ children }: { children: React.ReactNode })
       </ScrollView>
     );
   }
+  if (state === 'autoClosed' && missed?.autoClosed?.length) {
+    // Midnight rule: the day was closed automatically at 11:59 PM. A new day can start right away;
+    // the reason / actual end time is optional (it then goes for review).
+    const day = missed.autoClosed[0];
+    const skip = async () => {
+      seenAutoClosed.add(day._id);
+      await check();
+    };
+    return (
+      <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>Day closed automatically</Text>
+            <Text style={styles.subtitle}>
+              End Day was not done on {new Date(day.startTime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}, so the
+              system closed that day at 11:59 PM. You can start today's day now. Optionally enter the reason and the actual end time.
+            </Text>
+          </View>
+          <LogoutButton />
+        </View>
+        <MissedExitCard
+          key={day._id}
+          title="End Day was not selected (optional)"
+          startAt={day.startTime}
+          onSubmit={async (reason, exitTime) => {
+            seenAutoClosed.add(day._id);
+            await report(`/field-day/missed/day/${day._id}`, reason, exitTime);
+          }}
+        />
+        <TouchableOpacity style={styles.skip} onPress={() => void skip()} activeOpacity={0.8}>
+          <Text style={styles.skipText}>Continue to Start Day</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    );
+  }
   if (state === 'needed') {
     return (
       <DailySelfieCheckInScreen
@@ -130,4 +176,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 17, fontWeight: '700', color: '#1E293B' },
   subtitle: { fontSize: 13, color: '#64748B', marginTop: 4, lineHeight: 18 },
   more: { color: '#64748B', fontSize: 13, textAlign: 'center' },
+  skip: { marginTop: 12, backgroundColor: '#007AFF', borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
+  skipText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
 });

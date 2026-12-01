@@ -22,6 +22,7 @@ import { chainRowClass } from '@/lib/chainSchool'
 import { fetchDcInvoiceData, type DcInvoiceData } from '@/lib/dcInvoiceData'
 import DcInvoiceViewDialog from '@/components/dc/DcInvoiceViewDialog'
 import StockReturnFromCompletedDcDialog from '@/components/warehouse/StockReturnFromCompletedDcDialog'
+import { getCurrentUser } from '@/lib/auth'
 import { toast } from 'sonner'
 import { dcRowCategoryOrDefault, isSpecimenRow } from '@/lib/dcRowCategory'
 import { Pencil, X, Upload, FileText, Download, Loader2 } from 'lucide-react'
@@ -496,8 +497,11 @@ export default function CompletedDCPage() {
 
   useEffect(() => { load() }, [])
 
+  // V1.2 §9: returns are entered by the BDE (or Admin); the warehouse only records the blind received count.
+  const canRaiseReturn = !['Warehouse Manager', 'Warehouse Executive'].includes(String(getCurrentUser()?.role || ''))
+
   const openStockReturnDialog = (row: Row) => {
-    if (!row.dcId && !row.isDcOrder) {
+    if (!row.dcId) {
       toast.error('DC details are missing for this row')
       return
     }
@@ -1353,6 +1357,8 @@ export default function CompletedDCPage() {
                       >
                         Replace PDF
                       </Button>
+                      {/* V1.2 §6: sample DCs are never billed — no invoice. */}
+                      {String((r as any).dcCategory || '').toLowerCase() !== 'sample' && (
                       <Button
                         size="sm"
                         variant="outline"
@@ -1369,6 +1375,7 @@ export default function CompletedDCPage() {
                           'View Invoice'
                         )}
                       </Button>
+                      )}
                       <div
                         className="flex flex-col gap-1 min-w-[200px]"
                         onClick={(e) => e.stopPropagation()}
@@ -1409,6 +1416,7 @@ export default function CompletedDCPage() {
                     </div>
                   </TableCell>
                   <TableCell>
+                    {canRaiseReturn ? (
                     <Button
                       size="sm"
                       onClick={(e) => {
@@ -1418,6 +1426,9 @@ export default function CompletedDCPage() {
                     >
                       Stock Return
                     </Button>
+                    ) : (
+                      <span className="text-xs text-neutral-500">BDE enters returns</span>
+                    )}
                   </TableCell>
                   <TableCell className="truncate max-w-[240px]">{r.remarks || '-'}</TableCell>
                   <TableCell className="whitespace-nowrap">{r.deliveryStatus || '-'}</TableCell>

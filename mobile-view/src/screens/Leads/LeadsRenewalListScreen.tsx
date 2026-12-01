@@ -19,6 +19,8 @@ import { WebInput, WebButton, WebSelect, WebLabel } from '../../ui/WebPrimitives
 import { Card, CardTitle, Badge, InfoRow, ActionRow, EmptyState, SectionTitle, toneFor, type Tone } from '../../ui/Kit';
 import { navigateRoot } from '../../navigation/navigationRef';
 import { DueRenewalsCard, type DueRenewalRow } from '../../components/clients/DueRenewalsCard';
+
+import { captureSubmitGps } from '../../services/location';
 import { ContractEditor } from '../../components/clients/ContractEditor';
 import {
   followUpLineError,
@@ -412,7 +414,10 @@ export default function LeadsRenewalListScreen() {
     }
     setCreatingRenewal(true);
     try {
+      // GPS hit for the lead submit (spec 3.3): always sent; a failed capture is sent as such and shown.
+      const { gps, warning } = await captureSubmitGps();
       await apiService.post('/leads/create', {
+        gps,
         lead_type: 'renewal',
         school_id: selectedSchool._id,
         contact_person: renewContactPerson.trim(),
@@ -440,7 +445,9 @@ export default function LeadsRenewalListScreen() {
               },
         ),
       });
-      Alert.alert('Success', 'Renewal lead created');
+      Alert.alert('Success', warning ? `Renewal lead created.
+
+${warning}` : 'Renewal lead created');
       setDueRefreshKey((key) => key + 1);
       setSelectedSchool(null);
       setSchoolQuery('');

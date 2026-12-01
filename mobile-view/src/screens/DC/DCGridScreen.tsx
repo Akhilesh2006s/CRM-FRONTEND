@@ -7,7 +7,7 @@
  * Route params: { dcId?: string; action?: 'new' | 'sub' } — same as the web ?dc=&action=.
  * Backend: /dc/grid/catalog, /dc/grid, /dc/grid/preview, /dc/:id/grid, /dc/:id/grid/request, /dc/:id/sub-dc.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
@@ -59,6 +59,19 @@ export default function DCGridScreen({ navigation, route }: any) {
   const [mains, setMains] = useState<Main[]>([]);
   const [sourceId, setSourceId] = useState(initialDcId || '');
   const [main, setMain] = useState<Main | null>(null);
+  // V1.2 §4.3 / §10: Sub DC opens after DC completion (or a pre-DC exception); requestId makes retries safe.
+  const [subLocked, setSubLocked] = useState(false);
+  const subRequestId = useRef(`sub-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  useEffect(() => {
+    let alive = true;
+    setSubLocked(false);
+    if (!main?._id) return;
+    apiService
+      .get(`/dc-orders/post-dc-status?dcId=${encodeURIComponent(String(main._id))}`)
+      .then((s: any) => { if (alive) setSubLocked(!s?.modules?.sub_dc?.allowed); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [main?._id]);
   const [mainLoading, setMainLoading] = useState(false);
   const [reload, setReload] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -259,8 +272,10 @@ export default function DCGridScreen({ navigation, route }: any) {
         academicYear: sourceAcademicYear,
         deliveryChoice: choice,
         remarks,
+        requestId: subRequestId.current,
         edits: Object.entries(edits).map(([lineId, value]) => (editType === 'Exchange' ? { lineId, book: value } : { lineId, quantity: value })),
       });
+      subRequestId.current = `sub-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       setScreen('detail');
       setEdits({});
       setReload((n) => n + 1);
@@ -788,10 +803,15 @@ export default function DCGridScreen({ navigation, route }: any) {
                     );
                   })}
                   <Field label="Remarks" value={remarks} maxLength={2000} multiline onChangeText={setRemarks} />
+                  {subLocked ? (
+                    <Text style={{ color: colors.warning, marginBottom: 8 }}>
+                      Available after DC completion — ask Admin / Senior Coordinator for a pre-DC exception
+                    </Text>
+                  ) : null}
                   <WebButton
                     title={saving ? 'Applying…' : 'Create Sub DC'}
                     loading={saving}
-                    disabled={saving || !Object.keys(edits).length}
+                    disabled={saving || subLocked || !Object.keys(edits).length}
                     onPress={() => void saveSub()}
                   />
                 </Card>

@@ -19,6 +19,7 @@ import ScreenShell, { PageSection } from '../../ui/ScreenShell';
 import { InfoRow } from '../../ui/Kit';
 import { WebInput, WebButton, WebSelect, WebLabel } from '../../ui/WebPrimitives';
 import { apiService, getApiUrl } from '../../services/api';
+import { openFeedbackFile } from '../../lib/feedbackFile';
 import { prepareFeedbackUpload } from '../../utils/prepareFeedbackUpload';
 import { showAlert } from '../../utils/showAlert';
 
@@ -239,7 +240,7 @@ export default function TrainingEditScreen({ navigation, route }: any) {
 
   const pickPdfFile = async () => {
     const result = await DocumentPicker.getDocumentAsync({
-      type: ['application/pdf', 'image/*'],
+      type: ['application/pdf'],
       copyToCacheDirectory: true,
       multiple: false,
     });
@@ -262,7 +263,7 @@ export default function TrainingEditScreen({ navigation, route }: any) {
     if (!input) {
       input = document.createElement('input');
       input.type = 'file';
-      input.accept = 'image/*,application/pdf,.pdf,.jpg,.jpeg,.png';
+      input.accept = 'application/pdf,.pdf';
       input.style.display = 'none';
       input.onchange = () => {
         const file = input?.files?.[0];
@@ -288,44 +289,22 @@ export default function TrainingEditScreen({ navigation, route }: any) {
     input.click();
   };
 
+  // V1.2 §8.4: the feedback form is a PDF only (no photos).
   const pickFeedbackPdf = () => {
     if (Platform.OS === 'web') {
       pickWebFile();
       return;
     }
-
-    const open = (key: string) => {
-      if (key === 'gallery') void pickFromGallery();
-      else if (key === 'camera') void pickFromCamera();
-      else if (key === 'file') void pickPdfFile();
-    };
-
-    if (Platform.OS === 'ios') {
-      ActionSheetIOS.showActionSheetWithOptions(
-        {
-          options: ['Cancel', 'Photo Library', 'Camera', 'PDF / File'],
-          cancelButtonIndex: 0,
-        },
-        (index) => {
-          if (index === 1) open('gallery');
-          else if (index === 2) open('camera');
-          else if (index === 3) open('file');
-        },
-      );
-      return;
-    }
-
-    void pickFromGallery();
+    void pickPdfFile();
   };
 
+  // V1.2 §8.4: feedback PDFs are private and opened through the scoped API.
   const viewFeedback = () => {
     if (!resolvedPdfUrl) {
       showAlert('No document', 'Feedback PDF is not available.');
       return;
     }
-    Linking.openURL(resolvedPdfUrl).catch(() =>
-      showAlert('Error', 'Could not open feedback PDF'),
-    );
+    void openFeedbackFile({ kind: 'training', id: String(id) });
   };
 
   const handleSubmit = async () => {

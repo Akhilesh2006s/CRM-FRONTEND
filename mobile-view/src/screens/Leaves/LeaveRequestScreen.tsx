@@ -19,6 +19,8 @@ import { LEAVE_DAY_TYPES, HALF_DAY_SESSIONS, formatLeaveDays, LEAVE_TYPE_OPTIONS
 import type { LeaveAllocation, LeaveBalance } from '../../lib/leavePolicy';
 import LeaveBalanceCard from '../../components/leaves/LeaveBalanceCard';
 import LeavePaymentBreakdown from '../../components/leaves/LeavePaymentBreakdown';
+import { captureSubmitGps } from '../../services/location';
+import { showAlert } from '../../utils/showAlert';
 
 const todayDateString = () => {
   const d = new Date();
@@ -135,7 +137,11 @@ export default function LeaveRequestScreen({ navigation }: any) {
 
     setSubmitting(true);
     try {
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) showAlert('Location', gpsWarning);
       await apiService.post('/leaves/create', {
+        gps,
         leaveType: form.leaveType,
         dayType: form.dayType,
         ...(isHalfDay ? { halfDaySession: form.halfDaySession } : {}),

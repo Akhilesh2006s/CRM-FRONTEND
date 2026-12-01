@@ -24,6 +24,7 @@ import {
 } from '@/lib/renewalFollowUp'
 import { useProducts } from '@/hooks/useProducts'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { sanitizePhoneInput, validatePhoneDigits } from '@/lib/phone'
 import { ArrowLeft, MapPin, Edit, History, X, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
@@ -514,9 +515,13 @@ export default function RenewalLeadsPage() {
     )
     setCreatingRenewal(true)
     try {
+      // GPS hit for the lead submit (spec 3.3): always sent; a failed capture is sent as such and shown.
+      const { gps, warning } = await captureSubmitGps()
+      if (warning) toast.warning(`${warning} The lead is still saved; the missing location is recorded.`)
       await apiRequest('/leads/create', {
         method: 'POST',
         body: JSON.stringify({
+          gps,
           lead_type: 'renewal',
           school_id: selectedSchool._id,
           contact_person: renewContactPerson.trim(),

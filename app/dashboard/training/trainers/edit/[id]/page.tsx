@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SearchableSelect } from '@/components/ui/searchable-select'
 import { toast } from 'sonner'
 import { apiRequest } from '@/lib/api'
+import AssignedBdesCard from '@/components/training/AssignedBdesCard'
 import { INDIAN_STATES } from '@/lib/indianStatesCities'
 import {
   sanitizeTrainerMobileInput,
@@ -320,6 +321,7 @@ export default function EditTrainerPage() {
           </div>
         </form>
       </Card>
+      {id ? <AssignedBdesCard trainerId={String(id)} /> : null}
     </div>
   )
 }

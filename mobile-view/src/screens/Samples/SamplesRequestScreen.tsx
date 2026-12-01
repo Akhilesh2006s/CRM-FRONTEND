@@ -24,6 +24,12 @@ type ProductSelection = {
 export default function SamplesRequestScreen({ navigation }: any) {
   const [products, setProducts] = useState<ProductSelection[]>([]);
   const [purpose, setPurpose] = useState('To show schools');
+  // V1.2 §6: extra boxes (default 2, editable) + the school / transport the API requires.
+  const [extraBoxes, setExtraBoxes] = useState('2');
+  const [schoolName, setSchoolName] = useState('');
+  const [transportName, setTransportName] = useState('');
+  const [transportLocation, setTransportLocation] = useState('');
+  const [pincode, setPincode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [myRequests, setMyRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,15 +90,37 @@ export default function SamplesRequestScreen({ navigation }: any) {
         return;
       }
     }
+    const boxes = extraBoxes.trim() === '' ? 2 : Number(extraBoxes);
+    if (!Number.isInteger(boxes) || boxes < 0 || boxes > 100) {
+      setErrorMessage('Extra boxes must be a whole number between 0 and 100.');
+      return;
+    }
+    if (!schoolName.trim()) {
+      setErrorMessage('School name is required');
+      return;
+    }
+    if (!transportName.trim() || !transportLocation.trim() || !pincode.trim()) {
+      setErrorMessage('Transport name, transport location, and pincode are required');
+      return;
+    }
     setSubmitting(true);
     try {
-      await apiService.post('/sample-requests', { products, purpose });
+      await apiService.post('/sample-requests', {
+        products,
+        purpose,
+        extraBoxes: boxes,
+        school_name: schoolName.trim(),
+        transport_name: transportName.trim(),
+        transport_location: transportLocation.trim(),
+        pincode: pincode.trim(),
+      });
       setSuccessMessage('Sample request submitted successfully!');
       setProducts([]);
       setPurpose('To show schools');
+      setExtraBoxes('2');
       loadData();
     } catch (error: any) {
-      setErrorMessage(error.message || 'Failed to submit request');
+      setErrorMessage(error?.response?.data?.message || error.message || 'Failed to submit request');
     } finally {
       setSubmitting(false);
     }
@@ -127,6 +155,19 @@ export default function SamplesRequestScreen({ navigation }: any) {
       <PageSection title="New Request">
         <WebLabel>Purpose</WebLabel>
         <WebInput value={purpose} onChangeText={setPurpose} placeholder="To show school" />
+
+        <WebLabel>School name *</WebLabel>
+        <WebInput value={schoolName} onChangeText={setSchoolName} placeholder="School name" />
+        <WebLabel>Transport name *</WebLabel>
+        <WebInput value={transportName} onChangeText={setTransportName} placeholder="Transport name" />
+        <WebLabel>Transport location *</WebLabel>
+        <WebInput value={transportLocation} onChangeText={setTransportLocation} placeholder="Transport location" />
+        <WebLabel>Pincode *</WebLabel>
+        <WebInput value={pincode} onChangeText={setPincode} placeholder="Pincode" keyboardType="number-pad" />
+
+        <WebLabel>Extra boxes</WebLabel>
+        <WebInput value={extraBoxes} onChangeText={(v) => setExtraBoxes(v.replace(/[^0-9]/g, ''))} keyboardType="number-pad" placeholder="2" />
+        <Text style={styles.hint}>Sent with the samples (default 2). Not billed.</Text>
 
         <View style={styles.productsHeader}>
           <WebLabel>Products *</WebLabel>
@@ -197,6 +238,7 @@ export default function SamplesRequestScreen({ navigation }: any) {
             {request.products?.map((p: any, idx: number) => (
               <InfoRow key={idx} label={p.product_name || 'Product'} value={`Qty ${p.quantity}`} />
             ))}
+            <InfoRow label="Extra boxes" value={String(request.extraBoxes ?? 2)} />
             <InfoRow label="Created" value={formatDate(request.createdAt)} />
           </Card>
         ))
@@ -206,6 +248,7 @@ export default function SamplesRequestScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  hint: { fontSize: 12, color: colors.textTertiary, marginTop: -4, marginBottom: 8 },
   productsHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   addButton: { borderWidth: 1, borderColor: '#DCE3EC', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   addButtonText: { fontSize: 13, color: colors.primary, fontWeight: '600' },

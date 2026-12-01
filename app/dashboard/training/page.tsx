@@ -74,8 +74,8 @@ export default function TrainingPage() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl md:text-3xl font-semibold text-neutral-900">Trainings & Services Dashboard</h1>
         <div className="flex gap-2">
-          <Link href="/dashboard/training/assign">
-            <Button>Assign Training/Service</Button>
+          <Link href="/dashboard/training/trainers/active">
+            <Button>Assign BDEs to Trainers</Button>
           </Link>
         </div>
       </div>
@@ -248,9 +248,6 @@ export default function TrainingPage() {
           </Link>
           <Link href="/dashboard/training/dashboard">
             <Button variant="outline" className="w-full">Trainers Dashboard</Button>
-          </Link>
-          <Link href="/dashboard/training/assign">
-            <Button variant="outline" className="w-full">Assign Training</Button>
           </Link>
         </div>
       </Card>

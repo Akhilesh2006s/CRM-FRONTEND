@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { apiRequest, API_BASE_URL, resolveUploadUrl } from '@/lib/api'
 import { getCurrentUser } from '@/lib/auth'
+import { openFeedbackFile } from '@/lib/feedbackFile'
 import { toast } from 'sonner'
 import { Upload, Eye } from 'lucide-react'
 import { format } from 'date-fns'
@@ -180,13 +181,9 @@ export default function TrainerCompletedPage() {
     e.target.value = ''
   }
 
-  const handleViewFeedback = (url: string) => {
-    const resolved = resolveUploadUrl(url)
-    if (!resolved) {
-      toast.error('Feedback file URL is invalid')
-      return
-    }
-    window.open(resolved, '_blank', 'noopener,noreferrer')
+  // Feedback PDFs are private: opened through the API (V1.2), not a public /uploads link.
+  const handleViewFeedback = (kind: 'training' | 'service', id: string) => {
+    openFeedbackFile({ kind, id }).catch((e: any) => toast.error(e?.message || 'Could not open the feedback form'))
   }
 
   const isTrainer = getCurrentUser()?.role === 'Trainer'
@@ -399,7 +396,7 @@ export default function TrainerCompletedPage() {
                             <Button
                               size="sm"
                               variant="outline"
-                              onClick={() => handleViewFeedback(training.feedbackPdfUrl!)}
+                              onClick={() => handleViewFeedback('training', training._id)}
                               className="flex items-center gap-1"
                             >
                               <Eye className="w-4 h-4" />
@@ -470,7 +467,7 @@ export default function TrainerCompletedPage() {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => handleViewFeedback(service.feedbackPdfUrl!)}
+                            onClick={() => handleViewFeedback('service', service._id)}
                             className="flex items-center gap-1"
                           >
                             <Eye className="w-4 h-4" />

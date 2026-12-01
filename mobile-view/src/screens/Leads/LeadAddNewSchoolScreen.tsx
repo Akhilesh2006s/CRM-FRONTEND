@@ -19,7 +19,7 @@ import { useAuth } from '../../context/AuthContext';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
 import { WebInput, WebButton, WebSelect, WebLabel } from '../../ui/WebPrimitives';
 import MessageBanner from '../../components/MessageBanner';
-import { getCurrentLocation } from '../../services/location';
+import { captureSubmitGps, getCurrentLocation } from '../../services/location';
 import {
   LEAD_PRODUCT_STATUSES,
   validateLeadStyleProducts,
@@ -116,6 +116,8 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
   const [pincodeError, setPincodeError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  /** Shown when the phone could not give a location (the lead is still saved; the failure is logged). */
+  const [gpsWarning, setGpsWarning] = useState<string | null>(null);
   const [showFollowUpDatePicker, setShowFollowUpDatePicker] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
 
@@ -175,7 +177,9 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
       .then((p) => {
         if (active && p) setForm((f) => ({ ...f, latitude: String(p.latitude), longitude: String(p.longitude) }));
       })
-      .catch(() => {});
+      .catch((e: any) => {
+        if (active) setGpsWarning(`Location not available: ${e?.message || 'turn on GPS / Location'}. The lead can still be submitted.`);
+      });
     return () => {
       active = false;
     };
@@ -462,10 +466,15 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
         cluster_code: form.cluster || form.cluster_code || undefined,
       };
 
-      await apiService.post('/dc-orders/create', payload);
+      // GPS hit for the lead submit (spec 3.3): sent even before Start Day; a failure is sent as such.
+      const { gps, warning } = await captureSubmitGps();
+      setGpsWarning(warning || null);
+      await apiService.post('/dc-orders/create', { ...payload, gps });
       setErrorMessage(null);
       // Same as the web: go to Follow-up Leads, where the new lead is listed.
-      Alert.alert('Lead created', 'New school lead created successfully.');
+      Alert.alert('Lead created', warning ? `New school lead created successfully.
+
+${warning}` : 'New school lead created successfully.');
       if (typeof navigation.replace === 'function') navigation.replace('LeadFollowup');
       else navigation.navigate('LeadFollowup');
     } catch (error: any) {
@@ -502,6 +511,7 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
             onAction={() => navigation.navigate('LeadFollowup')}
           />
         )}
+        {gpsWarning ? <MessageBanner type="error" message={gpsWarning} onDismiss={() => setGpsWarning(null)} /> : null}
         <Text style={styles.mandatoryNote}>Fields marked * are required.</Text>
 
         <PageSection title="School">

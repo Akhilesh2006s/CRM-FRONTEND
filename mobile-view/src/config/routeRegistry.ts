@@ -57,6 +57,10 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
   { webPath: '/dashboard/executive-managers', mobileScreen: 'ExecutiveManagers', module: 'ExecutiveManagers', status: 'done' },
   { webPath: '/dashboard/executive-managers/[managerId]/dashboard', mobileScreen: 'ExecutiveManagerDashboard', module: 'ExecutiveManagers', status: 'done' },
   { webPath: '/dashboard/hierarchy', mobileScreen: 'HierarchyAssign', module: 'Hierarchy', status: 'done', roles: ['Super Admin'] },
+  { webPath: '/dashboard/coordinator-zones', mobileScreen: 'MoveZone', module: 'Hierarchy', status: 'done', roles: ['Admin', 'Super Admin'] },
+  { webPath: '/dashboard/coordinator-zones/my', mobileScreen: 'MyZones', module: 'Hierarchy', status: 'done', roles: ['Coordinator', 'Senior Coordinator'] },
+  { webPath: '/dashboard/targets/my', mobileScreen: 'MyTargets', module: 'Targets', status: 'done' },
+  { webPath: '/dashboard/targets/team', mobileScreen: 'TeamTargets', module: 'Targets', status: 'done' },
   { webPath: '/dashboard/product-managers', mobileScreen: 'ProductManagerAssign', module: 'ProductManager', status: 'partial', roles: ['Super Admin'] },
   { webPath: '/dashboard/product-manager', mobileScreen: 'ProductManager', module: 'ProductManager', status: 'done', roles: ['Manager'] },
   { webPath: '/dashboard/hierarchy/regional-manager/[id]', mobileScreen: 'HierarchyDashboard', module: 'Hierarchy', status: 'done' },
@@ -70,7 +74,8 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
   { webPath: '/dashboard/leaves/request', mobileScreen: 'LeaveRequest', module: 'Leaves', status: 'done' },
   { webPath: '/dashboard/leaves/approved', mobileScreen: 'LeavesApproved', module: 'Leaves', status: 'done' },
 
-  { webPath: '/dashboard/training/assign', mobileScreen: 'TrainingAssign', module: 'Training', status: 'done' },
+  { webPath: '/dashboard/training/assign', mobileScreen: 'TrainingAssign', module: 'Training', status: 'excluded' },
+  { webPath: '/dashboard/training/school-trainings', mobileScreen: 'SchoolTrainings', module: 'Training', status: 'done' },
   { webPath: '/dashboard/training/list', mobileScreen: 'TrainingList', module: 'Training', status: 'done' },
   { webPath: '/dashboard/training/dashboard', mobileScreen: 'TrainingDashboard', module: 'Training', status: 'done' },
   { webPath: '/dashboard/training/services', mobileScreen: 'ServicesList', module: 'Training', status: 'done' },
@@ -90,6 +95,7 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
   { webPath: '/dashboard/returns/executive', mobileScreen: 'ReturnsExecutive', module: 'Returns', status: 'done' },
   { webPath: '/dashboard/returns/warehouse-executive', mobileScreen: 'ReturnsWarehouseExecutive', module: 'Returns', status: 'done' },
   { webPath: '/dashboard/returns/warehouse-manager', mobileScreen: 'ReturnsWarehouseManager', module: 'Returns', status: 'done' },
+  { webPath: '/dashboard/returns/admin', mobileScreen: 'ReturnsAdmin', module: 'Returns', status: 'done' },
 
   { webPath: '/dashboard/payments', mobileScreen: 'PaymentList', module: 'Payments', status: 'done' },
   { webPath: '/dashboard/payments/add-payment', mobileScreen: 'PaymentAdd', module: 'Payments', status: 'done' },

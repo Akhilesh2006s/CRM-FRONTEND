@@ -10,8 +10,9 @@ import { toast } from 'sonner'
 import { type ApprovalExpense, type ExpensePerson, firstLevelApprovedBy } from '@/lib/expenseApproval'
 import { ExpenseDateFilterBar } from '@/components/expenses/ExpenseDateFilterBar'
 import { EMPTY_EXPENSE_FILTER, expenseYears, filterExpenses } from '@/lib/expenseDateFilter'
+import { ExpenseCycleInfo, recentCycleKeys, roadKmText, type ExpenseCycleFields } from '@/components/expenses/ExpenseCycleInfo'
 
-type Expense = ApprovalExpense & {
+type Expense = ApprovalExpense & ExpenseCycleFields & {
   _id: string
   title: string
   amount: number
@@ -42,7 +43,8 @@ type Trainer = {
 export default function FinancePendingExpensesPage() {
   const [expenses, setExpenses] = useState<Expense[]>([])
   const [df, setDf] = useState(EMPTY_EXPENSE_FILTER)
-  const visible = filterExpenses(expenses, df)
+  const [cycle, setCycle] = useState('all')
+  const visible = filterExpenses(expenses, df).filter((e) => cycle === 'all' || e.cycleKey === cycle)
   const [loading, setLoading] = useState(true)
   const [employees, setEmployees] = useState<Employee[]>([])
   const [trainers, setTrainers] = useState<Trainer[]>([])
@@ -146,6 +148,21 @@ export default function FinancePendingExpensesPage() {
               </SelectContent>
             </Select>
           </div>
+          <div className="min-w-[200px]">
+            <Select value={cycle} onValueChange={setCycle}>
+              <SelectTrigger className="bg-white">
+                <SelectValue placeholder="Cycle" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All cycles</SelectItem>
+                {recentCycleKeys().map((c) => (
+                  <SelectItem key={c.key} value={c.key}>
+                    {c.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <Button onClick={handleSearch} className="bg-blue-600 hover:bg-blue-700 text-white">
             Search
           </Button>
@@ -170,18 +187,19 @@ export default function FinancePendingExpensesPage() {
                 <TableHead className="font-semibold text-right">Final Amount</TableHead>
                 <TableHead className="font-semibold">Finance Remarks</TableHead>
                 <TableHead className="font-semibold">Pending Months</TableHead>
+                <TableHead className="font-semibold">Cycle / Approval window</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={12} className="text-center py-8 text-neutral-500">
+                  <TableCell colSpan={13} className="text-center py-8 text-neutral-500">
                     Loading expenses...
                   </TableCell>
                 </TableRow>
               ) : visible.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={12} className="text-center py-8">
+                  <TableCell colSpan={13} className="text-center py-8">
                     <div className="flex flex-col items-center gap-2">
                       <p className="text-neutral-500 font-medium">No finance approved expenses found</p>
                       <p className="text-sm text-neutral-400">
@@ -205,13 +223,16 @@ export default function FinancePendingExpensesPage() {
                     </TableCell>
                     <TableCell>{firstLevelApprovedBy(expense)?.name || '-'}</TableCell>
                     <TableCell className="text-right">{money(expense.firstLevelApprovedAmount)}</TableCell>
-                    <TableCell className="text-right">{expense.category?.toLowerCase() === 'travel' ? money(expense.trackedDistanceKm ?? 0) : '-'}</TableCell>
+                    <TableCell className="text-right">{expense.category?.toLowerCase() === 'travel' ? roadKmText(expense, (n) => money(n)) : '-'}</TableCell>
                     <TableCell className="text-right">{expense.category?.toLowerCase() === 'travel' ? money(expense.approxKms) : '-'}</TableCell>
                     <TableCell className="text-right">{typeof expense.gpsAmount === 'number' ? money(expense.gpsAmount) : '-'}</TableCell>
                     <TableCell>{expense.approvedBy?.name || '-'}</TableCell>
                     <TableCell className="text-right font-medium">{money(expense.approvedAmount)}</TableCell>
                     <TableCell className="max-w-[220px] whitespace-pre-wrap">{expense.financeRemarks || '-'}</TableCell>
                     <TableCell>{getPendingMonth(expense)}</TableCell>
+                    <TableCell>
+                      <ExpenseCycleInfo expense={expense} />
+                    </TableCell>
                   </TableRow>
                 ))
               )}

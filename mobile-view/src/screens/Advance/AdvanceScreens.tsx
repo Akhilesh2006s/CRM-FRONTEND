@@ -8,6 +8,8 @@ import { WebButton, WebInput, WebLabel, WebSelect } from '../../ui/WebPrimitives
 import { useAuth } from '../../context/AuthContext';
 import { apiService } from '../../services/api';
 import { Advance, AdvancePerson, AdvanceHistory, ADVANCE_TYPES, advanceDate, advanceMoney, advanceApprovalLabel, advanceRequestApprovalDescription, advanceCurrentAmount, advanceAmountLabel } from '../../lib/advance';
+import { captureSubmitGps } from '../../services/location';
+import { showAlert } from '../../utils/showAlert';
 
 const message = (error: any) => error?.response?.data?.message || error?.message || 'Unable to load advances.';
 const day = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -25,7 +27,13 @@ export function AdvanceRequestScreen({ navigation }: any) {
     if (busy) return;
     if (!form.reason.trim() || !form.remark.trim() || !form.date || !form.amount) { setError('Amount, date, reason, and remark are required.'); return; }
     setBusy(true); setError('');
-    try { await apiService.post('/advances', form); navigation.replace('AdvanceStatus'); }
+    try {
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) showAlert('Location', gpsWarning);
+      await apiService.post('/advances', { ...form, gps });
+      navigation.replace('AdvanceStatus');
+    }
     catch (err) { setError(message(err)); }
     finally { setBusy(false); }
   };

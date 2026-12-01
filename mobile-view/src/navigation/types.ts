@@ -49,6 +49,11 @@ export type RootStackParamList = {
   ExecutiveManagerDashboard: { managerId: string };
   HierarchyDashboard: { level: 'regional-manager' | 'regional-head' | 'national-head'; personId?: string };
   HierarchyAssign: undefined;
+  MoveZone: undefined;
+  MyZones: undefined;
+  MyTargets: undefined;
+  TeamTargets: undefined;
+  SchoolTrainings: undefined;
   ProductManager: { managerId?: string } | undefined;
   ProductManagerAssign: undefined;
   ExecutiveManagerLeaves: { managerId?: string } | undefined;
@@ -92,7 +97,8 @@ export type RootStackParamList = {
   ReturnsWarehouse: undefined;
   ReturnsWarehouseExecutive: undefined;
   ReturnsWarehouseManager: undefined;
-  StockReturnAdd: { returnId?: string } | undefined;
+  ReturnsAdmin: undefined;
+  StockReturnAdd: { returnId?: string; dcId?: string; orderId?: string; schoolCode?: string } | undefined;
   StockReturnWarehouseVerify: { returnId: string };
   StockReturnWarehouseManagerReview: { returnId: string };
   
@@ -106,6 +112,7 @@ export type RootStackParamList = {
   PaymentApprovalPendingChequesDetail: { id: string };
   PaymentApproved: undefined;
   PaymentDone: undefined;
+  SchoolPayments: { schoolCode: string };
   PaymentHold: undefined;
   
   // Expenses

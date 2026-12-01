@@ -28,6 +28,7 @@ import { InfoRow, EmptyState, Badge } from '../../ui/Kit';
 import MessageBanner from '../../components/MessageBanner';
 import { useDcCatalog } from '../../hooks/useDcCatalog';
 import { DcCategoryPicker } from '../../components/dc/DcCategoryPicker';
+import PreviousYearPaymentSummary from '../../components/dc/PreviousYearPaymentSummary';
 import { DC_ROW_CATEGORIES, canonicalDcRowCategory } from '../../lib/crm/dcRowCategory';
 import { withBilledTotals } from '../../lib/crm/dcPaymentDivisors';
 import { splitDeliverableRows } from '../../lib/crm/deliverableStockRows';
@@ -648,13 +649,8 @@ export default function DCPendingOpenScreen({ navigation, route }: any) {
 
         <View style={styles.dcMeta}>
           <Badge label={`DC ${getDCNumber()}`} tone="info" />
-          {order && (
-            <Badge
-              label={`Due ${(order as any).due_amount ?? 0} (${(order as any).due_percentage ?? 0}%)`}
-              tone={Number((order as any).due_amount) > 0 ? 'warning' : 'neutral'}
-            />
-          )}
         </View>
+        {dc?._id && <PreviousYearPaymentSummary dcId={String(dc._id)} />}
 
         {!isTermWiseDc && (
         <View style={styles.section}>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import { colors } from '../../theme/colors';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
@@ -20,6 +20,7 @@ export default function DCEmpScreen({ navigation }: any) {
   const isBde = BDE_ROLES.includes(String(user?.role || ''));
   const { productNames } = useDcCatalog();
   const [activeTab, setActiveTab] = useState<'samples' | 'kits'>('samples');
+  const issueKeyRef = useRef(`kit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const [sampleRequests, setSampleRequests] = useState<any[]>([]);
   const [empDCs, setEmpDCs] = useState<any[]>([]);
   const [loadingSamples, setLoadingSamples] = useState(true);
@@ -90,7 +91,7 @@ export default function DCEmpScreen({ navigation }: any) {
       loadSampleRequests();
       loadEmpDCs();
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to accept sample request');
+      Alert.alert('Error', error?.response?.data?.message || error.message || 'Failed to accept sample request');
     } finally {
       setProcessingRequest(null);
     }
@@ -133,13 +134,15 @@ export default function DCEmpScreen({ navigation }: any) {
     }
     setSubmitting(true);
     try {
-      await apiService.post('/emp-dc/create', { ...form, products });
-      Alert.alert('Success', 'Employee kit created');
+      // issue_key: a retry of the same submission returns the first kit (no second stock deduction).
+      await apiService.post('/emp-dc/create', { ...form, products, issue_key: issueKeyRef.current });
+      issueKeyRef.current = `kit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      Alert.alert('Success', 'Employee kit created — stock deducted');
       setForm({ employee_id: '', kit_type: 'Sales', distribution_date: '', expected_return_date: '' });
       setKitProducts([{ product: '', quantity: '1' }]);
       loadEmpDCs();
     } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to create the employee kit.');
+      Alert.alert('Error', error?.response?.data?.message || error.message || 'Failed to create the employee kit.');
     } finally {
       setSubmitting(false);
     }
@@ -207,6 +210,7 @@ export default function DCEmpScreen({ navigation }: any) {
                   <InfoRow label="School" value={request.school_name} />
                   <InfoRow label="Employee" value={empName(request.employee_id)} />
                   <InfoRow label="Purpose" value={request.purpose} />
+                  <InfoRow label="Extra boxes" value={String(request.extraBoxes ?? 2)} />
                   {delivery || transport ? (
                     <InfoRow label="Delivery" value={`${delivery || '—'}${transport ? ` (${transport})` : ''}`} />
                   ) : null}
@@ -351,6 +355,7 @@ export default function DCEmpScreen({ navigation }: any) {
                         : '-'
                     }
                   />
+                  <InfoRow label="Extra boxes" value={String(kit.extra_boxes ?? 2)} />
                   <InfoRow label="Date" value={formatDate(kit.distribution_date)} />
                   <InfoRow label="Expected return" value={formatDate(kit.expected_return_date)} />
                   {!isBde && !returned ? (

@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { apiRequest } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -106,7 +107,10 @@ export function PjpDetail({ p, onChanged, onEdit }: { p: Pjp; onChanged: (p: Pjp
   const submit = async () => {
     setBusy(true)
     try {
-      onChanged(await apiRequest<Pjp>(`/pjp/${p._id}/submit`, { method: 'POST' }))
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps()
+      if (gpsWarning) toast.warning(gpsWarning)
+      onChanged(await apiRequest<Pjp>(`/pjp/${p._id}/submit`, { method: 'POST', body: JSON.stringify({ gps }) }))
       toast.success('Plan submitted')
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not submit')

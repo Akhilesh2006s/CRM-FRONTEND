@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { usePostDcStatus, PRE_DC_LOCKED_MESSAGE } from '@/components/clients/PreDcExceptionPanel'
 import Link from 'next/link'
 import { apiRequest, apiUrl } from '@/lib/api'
 import { usePermissions } from '@/components/permissions/PermissionsProvider'
@@ -53,6 +54,10 @@ export default function DcGridWorkspace({ initialDcId, initialAction }: { initia
   const [mains, setMains] = useState<Main[]>([])
   const [sourceId, setSourceId] = useState(initialDcId || '')
   const [main, setMain] = useState<Main | null>(null)
+  // V1.2 §4.3 / §10: Sub DC opens after DC completion (or a pre-DC exception); requestId makes retries safe.
+  const { status: postDc } = usePostDcStatus({ dcId: main?._id })
+  const subLocked = Boolean(main && postDc && !postDc.modules?.sub_dc?.allowed)
+  const subRequestId = useRef(`sub-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
   const [mainLoading, setMainLoading] = useState(false)
   const [reload, setReload] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -165,8 +170,9 @@ export default function DcGridWorkspace({ initialDcId, initialAction }: { initia
     setSaving(true); setError('')
     try {
       await apiRequest(`/dc/${main._id}/sub-dc`, { method: 'POST', body: JSON.stringify({ editType, revision: main.grid?.revision || 0,
-        academicYear: sourceAcademicYear, deliveryChoice: choice, remarks,
+        academicYear: sourceAcademicYear, deliveryChoice: choice, remarks, requestId: subRequestId.current,
         edits: Object.entries(edits).map(([lineId, value]) => editType === 'Exchange' ? { lineId, book: value } : { lineId, quantity: value }) }) })
+      subRequestId.current = `sub-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       setScreen('detail'); setEdits({}); setReload((n) => n + 1); toast.success('Sub DC applied')
     } catch (e: any) { setError(e.message || 'Unable to create Sub DC.') }
     finally { setSaving(false) }
@@ -308,7 +314,8 @@ export default function DcGridWorkspace({ initialDcId, initialAction }: { initia
               <div><Input aria-label="Revised quantity" type="number" min="0" step="1" disabled={!(row.lineId in edits)} value={edits[row.lineId] ?? ''} onChange={(e) => setEdits({ ...edits, [row.lineId]: e.target.value })} />{row.lineId in edits && edits[row.lineId] !== '' && <p className="mt-1 text-xs text-neutral-500">Difference: {Number(edits[row.lineId]) - row.quantity > 0 ? '+' : ''}{Number(edits[row.lineId]) - row.quantity}</p>}</div>}
           </div>)}
           <Field title="Remarks"><Input value={remarks} maxLength={2000} onChange={(e) => setRemarks(e.target.value)} /></Field>
-          <Button disabled={saving || !Object.keys(edits).length} onClick={saveSub}>{saving ? 'Applying…' : 'Create Sub DC'}</Button>
+          {subLocked && <p className="text-sm text-amber-700">{PRE_DC_LOCKED_MESSAGE}</p>}
+          <Button disabled={saving || subLocked || !Object.keys(edits).length} onClick={saveSub}>{saving ? 'Applying…' : 'Create Sub DC'}</Button>
         </Card>}
         <Card className="space-y-4 p-4 md:p-6"><h2 className="font-semibold">Sub DC History</h2>
           {!main.grid?.adjustments?.length && <p className="text-sm text-neutral-500">No adjustments yet. Sub DC actions are available from Main DC creation.</p>}

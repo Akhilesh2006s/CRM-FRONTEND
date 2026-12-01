@@ -81,6 +81,7 @@ function roleNavSections(user: CrmUser | null | undefined): NavSection[] {
             screen: 'HierarchyDashboard',
             params: { level, personId: (user as { _id?: string } | null | undefined)?._id },
           },
+          { label: 'Team Targets', screen: 'TeamTargets' },
         ],
       },
       {
@@ -108,7 +109,7 @@ function roleNavSections(user: CrmUser | null | undefined): NavSection[] {
         title: 'Training & Services',
         items: [
           {
-            label: 'Training & Services (Active / Upcoming)',
+            label: 'My Schools',
             screen: 'TrainingTrainerMy',
           },
           {
@@ -161,6 +162,14 @@ function roleNavSections(user: CrmUser | null | undefined): NavSection[] {
           { label: 'School Visits', screen: 'SchoolVisits' },
         ],
       },
+      {
+        title: 'Training',
+        items: [{ label: 'School Trainings', screen: 'SchoolTrainings' }],
+      },
+      {
+        title: 'Targets',
+        items: [{ label: 'My Targets', screen: 'MyTargets' }],
+      },
       // No Payments menu for the BDE: payments are added from each school's page (My Orders / My Clients).
       {
         title: 'Expenses',
@@ -190,7 +199,10 @@ function roleNavSections(user: CrmUser | null | undefined): NavSection[] {
       },
       {
         title: 'BDEs',
-        items: [{ label: 'BDEs', screen: 'ExecutiveManagerExecutives' }],
+        items: [
+          { label: 'BDEs', screen: 'ExecutiveManagerExecutives' },
+          { label: 'Team Targets', screen: 'TeamTargets' },
+        ],
       },
       {
         // Same day-to-day DC, client and lead work as the BDEs they supervise (web menu).
@@ -356,6 +368,7 @@ function roleNavSections(user: CrmUser | null | undefined): NavSection[] {
       clientsChildren.unshift({ label: 'Create Sale', screen: 'DCCreateSale' });
     }
     return [
+      { title: 'My Zones', items: [{ label: 'My Zones', screen: 'MyZones' }] },
       { title: 'Clients', items: clientsChildren },
       {
         title: 'Warehouse',
@@ -505,7 +518,6 @@ function roleNavSections(user: CrmUser | null | undefined): NavSection[] {
       title: 'Training & Services',
       icon: I.training,
       items: [
-        { label: 'Assign Training/Service', screen: 'TrainingAssign', icon: '📋' },
         { label: 'Trainings List', screen: 'TrainingList', icon: '📚' },
         { label: 'Services List', screen: 'ServicesList', icon: '🔧' },
         { label: 'My Training & Services', screen: 'TrainingTrainerMy', icon: '🎓' },
@@ -535,6 +547,7 @@ function roleNavSections(user: CrmUser | null | undefined): NavSection[] {
         { label: 'Warehouse Executive Returns', screen: 'ReturnsWarehouseExecutive', icon: '🏭' },
         { label: 'Warehouse Manager Returns', screen: 'ReturnsWarehouseManager', icon: '✅' },
         { label: 'Warehouse Returns List', screen: 'ReturnsWarehouse', icon: '🏢' },
+        ...(isAdmin || isSuperAdmin ? [{ label: 'Returns Reconciliation', screen: 'ReturnsAdmin', icon: '⚖️' }] : []),
       ],
     },
     {
@@ -612,6 +625,18 @@ function roleNavSections(user: CrmUser | null | undefined): NavSection[] {
   }
 
   sections.push(settingsSection);
+
+  // V1.2 §12.2 / §11.1: Move Zone and Team Targets for Admin and Super Admin (web: Zones & Targets).
+  if (isAdmin || isSuperAdmin) {
+    sections.splice(1, 0, {
+      title: 'Zones & Targets',
+      icon: I.managers,
+      items: [
+        { label: 'Move Zone', screen: 'MoveZone', icon: '🗺️' },
+        { label: 'Team Targets', screen: 'TeamTargets', icon: '🎯' },
+      ],
+    });
+  }
 
   // Super Admin has no operational Leads module; privileged menus are Super Admin only.
   if (isSuperAdmin) {

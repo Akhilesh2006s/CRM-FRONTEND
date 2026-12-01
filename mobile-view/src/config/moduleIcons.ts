@@ -82,6 +82,7 @@ export const SCREEN_ICONS: Record<string, { name: IonName; color: string }> = {
   ReturnsWarehouse: { name: 'storefront-outline', color: '#7C3AED' },
   ReturnsWarehouseExecutive: { name: 'cube-outline', color: '#2563EB' },
   ReturnsWarehouseManager: { name: 'checkmark-done-outline', color: '#16A34A' },
+  ReturnsAdmin: { name: 'scale-outline', color: '#0D9488' },
   PaymentList: { name: 'card-outline', color: '#2563EB' },
   PaymentAdd: { name: 'add-outline', color: '#16A34A' },
   PaymentDone: { name: 'checkmark-outline', color: '#059669' },

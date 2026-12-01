@@ -6,6 +6,10 @@ export interface LocationData {
   longitude: number;
   /** Metres; how sure the phone is of the fix. */
   accuracy?: number;
+  /** True when only the phone's older last-known fix was available (not a fresh reading). */
+  stale?: boolean;
+  /** When the fix was taken (ISO). */
+  capturedAt?: string;
 }
 
 export class LocationPermissionError extends Error {
@@ -31,12 +35,14 @@ export const getCurrentLocation = async (
 
     // A GPS fix can stall indoors on some Android phones and never resolve, so give up after
     // 20 seconds and fall back to the phone's last known position.
-    const location = await Promise.race([
+    const fresh = await Promise.race([
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
       new Promise<null>((resolve) => {
         timeoutId = setTimeout(() => resolve(null), 20000);
       }),
-    ]) ?? await Location.getLastKnownPositionAsync();
+    ]);
+    // The last-known fix is marked stale (never passed off as a fresh reading).
+    const location = fresh ?? await Location.getLastKnownPositionAsync();
 
     if (!location) {
       throw new Error('Could not get your location. Turn on GPS / Location, move near a window and try again.');
@@ -46,6 +52,8 @@ export const getCurrentLocation = async (
       latitude: location.coords.latitude,
       longitude: location.coords.longitude,
       accuracy: location.coords.accuracy ?? undefined,
+      stale: !fresh,
+      capturedAt: new Date(location.timestamp || Date.now()).toISOString(),
     };
   } catch (error) {
     if (!(error instanceof LocationPermissionError)) {
@@ -98,3 +106,27 @@ export const getTownFromPincode = async (pincode: string): Promise<{ town: strin
   }
 };
 
+
+/** GPS sent with a Submit (spec 3.3): a fix, or the reason there is none. Never a made-up location. */
+export type SubmitGps =
+  | { latitude: number; longitude: number; accuracy?: number; stale?: boolean; capturedAt?: string }
+  | { error: string; status: 'denied' | 'timeout' | 'unavailable' | 'failed' };
+
+/**
+ * Location for a Submit button. Never throws: on failure it returns `{ error, status }` (sent to the
+ * server so the failed capture is logged) plus a `warning` the screen must show to the user.
+ */
+export const captureSubmitGps = async (): Promise<{ gps: SubmitGps; warning: string }> => {
+  try {
+    const loc = await getCurrentLocation();
+    const gps = { latitude: loc.latitude, longitude: loc.longitude, accuracy: loc.accuracy, stale: loc.stale, capturedAt: loc.capturedAt };
+    return { gps, warning: loc.stale ? 'Only an older location was available; it was saved as an old (stale) location.' : '' };
+  } catch (error: any) {
+    const denied = error instanceof LocationPermissionError;
+    const message = String(error?.message || 'Could not get your location.');
+    return {
+      gps: { error: message, status: denied ? 'denied' : /timed? ?out/i.test(message) ? 'timeout' : 'unavailable' },
+      warning: `Location not captured: ${message}`,
+    };
+  }
+};

@@ -108,28 +108,6 @@ const STUDENT_TYPE_OPTIONS = [
 
 const DELIVERY_STATUS_OPTIONS = ['Pending', 'In Transit', 'Delivered', 'Completed'];
 const DC_CATEGORY_OPTIONS = ['Term 1', 'Term 2', 'Shortage', 'Both'];
-const STOCK_RETURN_TYPES = ['Damaged', 'Expired', 'Excess', 'Wrong item', 'Replacement'];
-const STOCK_RETURN_REASONS = [
-  'Damaged',
-  'Expired',
-  'Excess',
-  'Wrong item',
-  'Replacement',
-  'Customer request',
-  'Quality issue',
-  'Other',
-];
-const DEFAULT_WAREHOUSES = ['Main Warehouse', 'North Warehouse', 'South Warehouse', 'East Warehouse', 'West Warehouse'];
-
-type SrProductRow = {
-  id: string;
-  product: string;
-  soldQty: number;
-  returnQty: string;
-  reason: string;
-  remarks: string;
-};
-
 type CompletedRow = {
   _id: string;
   dcId: string;
@@ -251,6 +229,7 @@ export default function WarehouseCompletedDCScreen({ navigation }: any) {
   // Bottom sheets stay above the phone's navigation bar.
   const sheetBottom = useSafeAreaInsets().bottom;
   const { user } = useAuth();
+  const isWarehouseRole = ['Warehouse Manager', 'Warehouse Executive'].includes(String(user?.role || '').trim());
   const [rows, setRows] = useState<CompletedRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -301,23 +280,6 @@ export default function WarehouseCompletedDCScreen({ navigation }: any) {
   const [invoiceDc, setInvoiceDc] = useState<any>(null);
   const [invoiceTitle, setInvoiceTitle] = useState('');
   const [invoiceLoadingId, setInvoiceLoadingId] = useState<string | null>(null);
-
-  const [srOpen, setSrOpen] = useState(false);
-  const [srSaving, setSrSaving] = useState(false);
-  const [srRow, setSrRow] = useState<CompletedRow | null>(null);
-  const [srDcOrderId, setSrDcOrderId] = useState('');
-  const [srWarehouses, setSrWarehouses] = useState<string[]>(DEFAULT_WAREHOUSES);
-  const [srProducts, setSrProducts] = useState<string[]>([]);
-  const [srCustomerName, setSrCustomerName] = useState('');
-  const [srWarehouse, setSrWarehouse] = useState('Main Warehouse');
-  const [srReturnDate, setSrReturnDate] = useState('');
-  const [srReturnType, setSrReturnType] = useState('');
-  const [srLrNo, setSrLrNo] = useState('');
-  const [srFinYear, setSrFinYear] = useState('');
-  const [srSchoolCode, setSrSchoolCode] = useState('');
-  const [srZone, setSrZone] = useState('');
-  const [srRemarks, setSrRemarks] = useState('');
-  const [srProductRows, setSrProductRows] = useState<SrProductRow[]>([]);
 
   const loadData = useCallback(async () => {
     try {
@@ -605,139 +567,6 @@ export default function WarehouseCompletedDCScreen({ navigation }: any) {
     }
   };
 
-  const openStockReturn = async (row: CompletedRow) => {
-    try {
-      let warehouses = DEFAULT_WAREHOUSES;
-      try {
-        const whRes = await apiService.get('/warehouse/locations').catch(() => apiService.get('/warehouse'));
-        const list = Array.isArray(whRes) ? whRes : whRes?.data || [];
-        const names = list
-          .map((w: any) => (typeof w === 'string' ? w : w.name || w.location || ''))
-          .filter(Boolean);
-        if (names.length) warehouses = names;
-      } catch {
-        /* keep defaults */
-      }
-      setSrWarehouses(warehouses);
-
-      const full = await apiService.get(`/dc/${row.dcId}`);
-      const order = full?.dcOrderId && typeof full.dcOrderId === 'object' ? full.dcOrderId : null;
-      const orderId =
-        (order?._id ? String(order._id) : null) || (full?.dcOrderId ? String(full.dcOrderId) : '') || '';
-      const details = Array.isArray(full?.productDetails) ? full.productDetails : [];
-      const fromDc: SrProductRow[] = details
-        .map((p: any, idx: number) => ({
-          id: `sr-${idx}-${p.product || p.productName || 'p'}`,
-          product: p.product || p.productName || '',
-          soldQty: Number(p.deliverableQuantity ?? p.quantity ?? p.strength ?? 0),
-          returnQty: '0',
-          reason: '',
-          remarks: '',
-        }))
-        .filter((p: SrProductRow) => p.product);
-
-      setSrRow(row);
-      setSrDcOrderId(orderId);
-      setSrProducts(fromDc.map((p) => p.product));
-      setSrCustomerName(row.schoolName || order?.school_name || full?.customerName || '');
-      setSrWarehouse('Main Warehouse');
-      setSrReturnDate(new Date().toISOString().split('T')[0]);
-      setSrReturnType('');
-      setSrLrNo(full?.lrNo || row.lrNo || '');
-      setSrFinYear(row.dcFinYear || '');
-      setSrSchoolCode(row.schoolCode || order?.school_code || order?.dc_code || '');
-      setSrZone(row.zone || order?.zone || '');
-      setSrRemarks('');
-      setSrProductRows(
-        fromDc.length
-          ? fromDc
-          : [{ id: `sr-empty-${Date.now()}`, product: '', soldQty: 0, returnQty: '0', reason: '', remarks: '' }]
-      );
-      setSrOpen(true);
-    } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to open stock return');
-    }
-  };
-
-  const submitStockReturn = async () => {
-    if (!srRow) return;
-    if (!srCustomerName.trim()) {
-      Alert.alert('Required', 'Customer / Outlet is required');
-      return;
-    }
-    if (!srWarehouse.trim()) {
-      Alert.alert('Required', 'Warehouse is required');
-      return;
-    }
-    if (!srReturnDate) {
-      Alert.alert('Required', 'Return Date is required');
-      return;
-    }
-    if (!srReturnType) {
-      Alert.alert('Required', 'Return Type is required');
-      return;
-    }
-    if (!srLrNo.trim()) {
-      Alert.alert('Required', 'LR No is required');
-      return;
-    }
-    if (!srFinYear.trim()) {
-      Alert.alert('Required', 'Fin Year is required');
-      return;
-    }
-    const products = srProductRows
-      .filter((r) => r.product && Number(r.returnQty) > 0)
-      .map((r) => ({
-        product: r.product,
-        soldQty: Number(r.soldQty) || 0,
-        returnQty: Number(r.returnQty) || 0,
-        reason: r.reason,
-        remarks: r.remarks || '',
-      }));
-    if (products.length === 0) {
-      Alert.alert('Required', 'Add at least one product with return quantity > 0');
-      return;
-    }
-    for (const p of products) {
-      if (!p.reason.trim()) {
-        Alert.alert('Required', `Reason is required for ${p.product}`);
-        return;
-      }
-      if (p.returnQty > p.soldQty) {
-        Alert.alert('Invalid', `Return Qty cannot exceed Sold Qty for ${p.product}`);
-        return;
-      }
-    }
-    setSrSaving(true);
-    try {
-      await apiService.post('/stock-returns/executive', {
-        returnDate: srReturnDate,
-        returnType: srReturnType,
-        customerName: srCustomerName.trim(),
-        warehouse: srWarehouse,
-        dcOrderId: srDcOrderId || undefined,
-        saleId: srRow.dcNo,
-        lrNumber: srLrNo.trim(),
-        finYear: srFinYear.trim(),
-        schoolCode: srSchoolCode || undefined,
-        zone: srZone || undefined,
-        remarks: srRemarks || undefined,
-        executiveRemarks: srRemarks || undefined,
-        products,
-        totalItems: products.length,
-        totalQuantity: products.reduce((s, p) => s + p.returnQty, 0),
-        status: 'Submitted',
-      });
-      setSrOpen(false);
-      setSrRow(null);
-      Alert.alert('Success', 'Stock return created successfully');
-    } catch (e: any) {
-      Alert.alert('Error', e?.message || 'Failed to create stock return');
-    } finally {
-      setSrSaving(false);
-    }
-  };
-
   const Info = ({ label, value }: { label: string; value?: string }) => (
     <View style={styles.infoRow}>
       <Text style={styles.infoLabel}>{label}</Text>
@@ -839,6 +668,7 @@ export default function WarehouseCompletedDCScreen({ navigation }: any) {
               >
                 <Text style={styles.chipBtnTextDark}>Print DC</Text>
               </TouchableOpacity>
+              {String((row as any).dcCategory || '').toLowerCase() !== 'sample' && (
               <TouchableOpacity
                 style={[styles.chipBtn, styles.chipOutline]}
                 onPress={() => openInvoice(row)}
@@ -850,9 +680,25 @@ export default function WarehouseCompletedDCScreen({ navigation }: any) {
                   <Text style={styles.chipBtnTextDark}>View Invoice</Text>
                 )}
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.chipBtn, styles.chipOutline]} onPress={() => openStockReturn(row)}>
-                <Text style={styles.chipBtnTextDark}>Stock Return</Text>
-              </TouchableOpacity>
+              )}
+              {/* V1.2 §9: returns are entered by the BDE from the completed DC; warehouse roles only verify receipt. */}
+              {!isWarehouseRole ? (
+                <TouchableOpacity
+                  style={[styles.chipBtn, styles.chipOutline]}
+                  onPress={() =>
+                    navigation.navigate('StockReturnAdd', {
+                      dcId: row.dcId,
+                      schoolCode: row.schoolCode,
+                      orderId:
+                        row.dcOrderId && typeof row.dcOrderId === 'object'
+                          ? String((row.dcOrderId as any)._id || '')
+                          : String(row.dcOrderId || ''),
+                    })
+                  }
+                >
+                  <Text style={styles.chipBtnTextDark}>Stock Return</Text>
+                </TouchableOpacity>
+              ) : null}
             </ActionRow>
 
             <View style={styles.studentType}>
@@ -1057,155 +903,6 @@ export default function WarehouseCompletedDCScreen({ navigation }: any) {
         </View>
       </Modal>
 
-      {/* Stock Return modal */}
-      <Modal visible={srOpen} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { maxHeight: '94%' }]}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Stock Return</Text>
-              <TouchableOpacity
-                onPress={() => {
-                  setSrOpen(false);
-                  setSrRow(null);
-                }}
-              >
-                <Text style={styles.modalCloseText}>Close</Text>
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={styles.modalBody} keyboardShouldPersistTaps="handled">
-              <Text style={styles.srHint}>
-                Create a stock return for completed DC {srRow?.dcNo || ''}. Enter return quantities, reasons, and
-                submit.
-              </Text>
-              <Info label="DC No" value={srRow?.dcNo} />
-              <Info label="Created By" value={user?.name || '-'} />
-              <LabeledInput label="Customer / Outlet *" value={srCustomerName} onChangeText={setSrCustomerName} />
-              <WebSelect
-                label="Warehouse *"
-                value={srWarehouse}
-                onValueChange={setSrWarehouse}
-                items={srWarehouses.map((w) => ({ label: w, value: w }))}
-              />
-              <PickDateField placeholder="Return Date *" value={srReturnDate} onChange={setSrReturnDate} />
-              <WebSelect
-                label="Return Type *"
-                value={srReturnType}
-                onValueChange={setSrReturnType}
-                placeholder="Select return type"
-                items={STOCK_RETURN_TYPES.map((t) => ({ label: t, value: t }))}
-              />
-              <LabeledInput label="LR No *" value={srLrNo} onChangeText={setSrLrNo} placeholder="Enter LR number" />
-              <Info label="Fin Year *" value={srFinYear} />
-              <Info label="School Code" value={srSchoolCode} />
-              <Info label="Zone" value={srZone} />
-              <LabeledInput label="Remarks" value={srRemarks} onChangeText={setSrRemarks} multiline />
-
-              <View style={styles.srProductsHeader}>
-                <Text style={styles.actionsTitle}>Return Products *</Text>
-                <TouchableOpacity
-                  style={[styles.chipBtn, styles.chipOutline]}
-                  onPress={() =>
-                    setSrProductRows((prev) => [
-                      ...prev,
-                      {
-                        id: `sr-new-${Date.now()}`,
-                        product: '',
-                        soldQty: 0,
-                        returnQty: '0',
-                        reason: '',
-                        remarks: '',
-                      },
-                    ])
-                  }
-                >
-                  <Text style={styles.chipBtnTextDark}>+ Add Product</Text>
-                </TouchableOpacity>
-              </View>
-
-              {srProductRows.map((r, idx) => (
-                <View key={r.id} style={styles.shortageCard}>
-                  <WebSelect
-                    label="Product"
-                    value={r.product}
-                    onValueChange={(v) =>
-                      setSrProductRows((prev) => {
-                        const next = [...prev];
-                        next[idx] = { ...next[idx], product: v };
-                        return next;
-                      })
-                    }
-                    items={(srProducts.length ? srProducts : [r.product].filter(Boolean)).map((p) => ({
-                      label: p,
-                      value: p,
-                    }))}
-                  />
-                  <LabeledInput
-                    label="Sold Qty"
-                    value={String(r.soldQty)}
-                    keyboardType="numeric"
-                    onChangeText={(v) =>
-                      setSrProductRows((prev) => {
-                        const next = [...prev];
-                        next[idx] = { ...next[idx], soldQty: Math.max(0, Number(v) || 0) };
-                        return next;
-                      })
-                    }
-                  />
-                  <LabeledInput
-                    label="Return Qty *"
-                    value={r.returnQty}
-                    keyboardType="numeric"
-                    onChangeText={(v) =>
-                      setSrProductRows((prev) => {
-                        const next = [...prev];
-                        next[idx] = { ...next[idx], returnQty: v };
-                        return next;
-                      })
-                    }
-                  />
-                  <WebSelect
-                    label="Reason *"
-                    value={r.reason}
-                    onValueChange={(v) =>
-                      setSrProductRows((prev) => {
-                        const next = [...prev];
-                        next[idx] = { ...next[idx], reason: v };
-                        return next;
-                      })
-                    }
-                    placeholder="Select reason"
-                    items={STOCK_RETURN_REASONS.map((reason) => ({ label: reason, value: reason }))}
-                  />
-                  <LabeledInput
-                    label="Remarks"
-                    value={r.remarks}
-                    onChangeText={(v) =>
-                      setSrProductRows((prev) => {
-                        const next = [...prev];
-                        next[idx] = { ...next[idx], remarks: v };
-                        return next;
-                      })
-                    }
-                  />
-                  <TouchableOpacity
-                    onPress={() => setSrProductRows((prev) => prev.filter((x) => x.id !== r.id))}
-                    style={{ marginTop: 4 }}
-                  >
-                    <Text style={styles.continueLinkText}>Remove product</Text>
-                  </TouchableOpacity>
-                </View>
-              ))}
-
-              <WebButton
-                title={srSaving ? 'Submitting…' : 'Submit Return'}
-                onPress={submitStockReturn}
-                disabled={srSaving}
-              />
-              <View style={{ height: 28 }} />
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
     </ScreenShell>
   );
 }

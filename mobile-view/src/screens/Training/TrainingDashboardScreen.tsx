@@ -45,7 +45,7 @@ export default function TrainingDashboardScreen({ navigation }: any) {
 
   const links = [
     { title: 'View All Trainings', subtitle: 'See complete training list', route: 'TrainingList', icon: 'list-outline' as const },
-    { title: 'Assign New Training', subtitle: 'Schedule a new training', route: 'TrainingAssign', icon: 'add-circle-outline' as const },
+    { title: 'Assign BDEs to Trainers', subtitle: 'Trainers see the schools of their BDEs', route: 'TrainersActive', icon: 'people-outline' as const },
   ];
 
   return (

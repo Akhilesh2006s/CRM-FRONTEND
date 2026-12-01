@@ -8,6 +8,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { apiRequest } from '@/lib/api'
 import { toast } from 'sonner'
+import Link from 'next/link'
 import { getCurrentUser } from '@/lib/auth'
 import { CheckCircle2, Clock, XCircle, Pause, Search } from 'lucide-react'
 
@@ -56,7 +57,15 @@ const STATUS_ICONS = {
   Rejected: XCircle,
 }
 
-type SchoolBalance = { schoolCode: string; schoolName: string; total: number; paid: number; balance: number }
+type SchoolBalance = {
+  schoolCode: string
+  schoolName: string
+  total: number
+  paid: number
+  balance: number
+  /** V1.2 §7: per academic year (current + previous). */
+  years?: Array<{ year: string; billed: number; paid: number; balance: number }>
+}
 
 const inr = (n: number) => `₹${(Number(n) || 0).toLocaleString('en-IN')}`
 
@@ -265,7 +274,7 @@ export default function PaymentsDonePage() {
       {balances.length > 0 && (
         <Card className="p-4">
           <h2 className="text-lg font-semibold text-neutral-900 mb-1">School Balances</h2>
-          <p className="text-xs text-neutral-500 mb-3">Order total, approved payments and what is still due for each school.</p>
+          <p className="text-xs text-neutral-500 mb-3">Order total, approved payments and what is still due for each school. Open School payments for every year&apos;s details.</p>
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -275,6 +284,8 @@ export default function PaymentsDonePage() {
                   <TableHead className="text-right">Total</TableHead>
                   <TableHead className="text-right">Paid</TableHead>
                   <TableHead className="text-right">Balance</TableHead>
+                  <TableHead>By year</TableHead>
+                  <TableHead></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -291,6 +302,16 @@ export default function PaymentsDonePage() {
                       <TableCell className="text-right text-green-700">{inr(b.paid)}</TableCell>
                       <TableCell className={`text-right font-semibold ${b.balance > 0 ? 'text-red-600' : 'text-green-700'}`}>
                         {inr(b.balance)}
+                      </TableCell>
+                      <TableCell className="text-xs text-neutral-600">
+                        {(b.years || []).map((y) => (
+                          <div key={y.year}>{y.year}: {inr(y.paid)} / {inr(y.billed)}</div>
+                        ))}
+                      </TableCell>
+                      <TableCell>
+                        <Link className="text-sky-700 underline text-sm" href={`/dashboard/payments/school/${encodeURIComponent(b.schoolCode)}`}>
+                          School payments
+                        </Link>
                       </TableCell>
                     </TableRow>
                   ))}

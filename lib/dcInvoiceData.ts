@@ -127,12 +127,13 @@ async function loadPaymentBillTotals(
           return returnDcOrderId === dcOrderId
         })
         const approvedReturns = returns.filter((r: any) =>
-          ['Approved', 'Partially Approved', 'Stock Updated', 'Closed'].includes(r.status)
+          ['Completed', 'Approved', 'Partially Approved', 'Stock Updated', 'Closed'].includes(r.status)
         )
         totalReturnValue = approvedReturns.reduce((sum: number, r: any) => {
           const returnValue =
             r.products?.reduce((productSum: number, product: any) => {
-              const approvedQty = Number(product.approvedQty) || 0
+              // V1.2: credited qty = BDE return qty (server creditQty); legacy approvals keep approvedQty
+              const approvedQty = Number(product.creditQty ?? product.approvedQty) || 0
               const matchingProduct = paymentBreakdown.find((pb) => {
                 const pbName = (pb.product || '').toLowerCase().trim()
                 const returnName = (product.product || '').toLowerCase().trim()

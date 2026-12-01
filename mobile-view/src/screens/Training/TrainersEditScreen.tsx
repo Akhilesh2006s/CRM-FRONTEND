@@ -6,6 +6,7 @@ import { phoneDigitsError, sanitizePhoneDigits } from '../../utils/phone';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
 import { WebInput, WebSelect, WebLabel, WebButton } from '../../ui/WebPrimitives';
 import MessageBanner from '../../components/MessageBanner';
+import AssignedBdesSection from '../../components/AssignedBdesSection';
 
 import { TRAINER_CATEGORIES, normalizeTrainerProducts } from '../../constants/trainerCategories';
 
@@ -198,6 +199,8 @@ export default function TrainersEditScreen({ navigation, route }: any) {
         </PageSection>
 
         <WebButton title="Save Changes" onPress={handleSubmit} loading={submitting} disabled={submitting} />
+
+        <AssignedBdesSection trainerId={String(id)} />
       </ScrollView>
     </ScreenShell>
   );

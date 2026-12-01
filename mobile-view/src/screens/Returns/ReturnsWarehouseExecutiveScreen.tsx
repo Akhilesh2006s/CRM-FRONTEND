@@ -1,271 +1,147 @@
+/**
+ * Warehouse returns list (V1.2 §9) — shared by Warehouse Executive and Warehouse Manager.
+ * Blind view: the BDE's return qty is never shown here (the server strips it too);
+ * the warehouse counts what physically arrived on the Verify screen.
+ */
 import React, { useCallback, useMemo, useState } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  RefreshControl,
-  Alert,
-} from 'react-native';
+import { View, Platform, Alert } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../../theme/colors';
-import { typography } from '../../theme/typography';
 import ScreenShell from '../../ui/ScreenShell';
-import { WebSelect, WebLabel, WebButton } from '../../ui/WebPrimitives';
-import { Card, CardTitle, InfoRow, ActionRow, EmptyState, ChipRow, toneFor } from '../../ui/Kit';
+import { WebInput, WebButton } from '../../ui/WebPrimitives';
+import { Card, CardTitle, InfoRow, ActionRow, EmptyState, ChipRow } from '../../ui/Kit';
+import MessageBanner from '../../components/MessageBanner';
 import { apiService } from '../../services/api';
+import { RETURN_STATUS_FILTERS, returnStatusLabel, returnStatusColor } from '../../utils/returnStatus';
+import { useAuth } from '../../context/AuthContext';
 
-type DcOrderRef = {
-  _id?: string;
-  dc_code?: string;
-  school_name?: string;
-  school_code?: string;
-};
+function errMsg(e: any, fallback: string) {
+  return e?.response?.data?.message || e?.message || fallback;
+}
 
-type StockReturn = {
-  _id: string;
-  returnId?: string;
-  returnNumber?: number;
-  lrNumber?: string;
-  finYear?: string;
-  schoolCode?: string;
-  remarks?: string;
-  dcOrderId?: string | DcOrderRef;
-  status?: string;
-  returnStatus?: string;
-  createdAt?: string;
-  executiveId?: string | { name?: string };
-  executiveName?: string;
-  customerName?: string;
-  returnDate?: string;
-  executiveRemarks?: string;
-};
-
-type SortKey =
-  | 'returnNo'
-  | 'lrNo'
-  | 'finYear'
-  | 'schoolName'
-  | 'schoolCode'
-  | 'executive'
-  | 'returnDate'
-  | 'remarks'
-  | 'status';
-
-function formatReturnDate(value?: string): string {
-  if (!value) return '-';
-  const d = new Date(value);
+function fmtDate(v?: string) {
+  if (!v) return '-';
+  const d = new Date(v);
   if (Number.isNaN(d.getTime())) return '-';
-  return d.toISOString().slice(0, 10);
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
-function resolveSchoolName(row: StockReturn): string {
-  const dc = row.dcOrderId;
-  if (dc && typeof dc === 'object' && dc.school_name) return dc.school_name;
-  return row.customerName || '-';
+function dcCode(r: any) {
+  const dc = r?.dcId;
+  if (dc && typeof dc === 'object') return dc.dc_code || dc.dcCode || '-';
+  return r?.saleId || '-';
 }
 
-function resolveSchoolCode(row: StockReturn): string {
-  if (row.schoolCode?.trim()) return row.schoolCode.trim();
-  const dc = row.dcOrderId;
-  if (dc && typeof dc === 'object' && dc.school_code) return dc.school_code;
-  return '-';
+function totalSent(r: any) {
+  if (r?.totals?.totalSentQty != null) return r.totals.totalSentQty;
+  return (Array.isArray(r?.products) ? r.products : []).reduce((s: number, p: any) => s + (Number(p.sentQty) || 0), 0);
 }
 
-function resolveRemarks(row: StockReturn): string {
-  return (row.remarks || row.executiveRemarks || '').trim() || '-';
+function totalReceived(r: any) {
+  if (r?.totals?.totalReceivedQty != null) return r.totals.totalReceivedQty;
+  const list = Array.isArray(r?.products) ? r.products : [];
+  if (!list.some((p: any) => p.receivedRecorded || p.receivedQty != null)) return null;
+  return list.reduce((s: number, p: any) => s + (Number(p.receivedQty) || 0), 0);
 }
 
-function resolveExecutive(row: StockReturn): string {
-  if (row.executiveName?.trim()) return row.executiveName.trim();
-  if (row.executiveId && typeof row.executiveId === 'object') {
-    return row.executiveId.name || '-';
-  }
-  return '-';
-}
-
-function resolveStatus(row: StockReturn): string {
-  return (row.status || row.returnStatus || '-').trim() || '-';
-}
-
-function statusStyle(status: string) {
-  const s = status.toLowerCase();
-  if (s === 'approved' || s === 'closed' || s === 'stock updated' || s === 'received') {
-    return { bg: '#DCFCE7', fg: '#15803D' };
-  }
-  if (s === 'submitted' || s === 'sent back') {
-    return { bg: '#DBEAFE', fg: '#1D4ED8' };
-  }
-  if (s === 'rejected') {
-    return { bg: '#FEE2E2', fg: '#B91C1C' };
-  }
-  return { bg: '#F1F5F9', fg: '#64748B' };
-}
-
-function canWarehouseEdit(row: StockReturn) {
-  const s = resolveStatus(row);
-  return s === 'Submitted' || s === 'Sent Back';
-}
+const ALL = '__all';
 
 export default function ReturnsWarehouseExecutiveScreen({ navigation }: any) {
-  const [returns, setReturns] = useState<StockReturn[]>([]);
+  const { user } = useAuth();
+  const isManager = String(user?.role || '').trim() === 'Warehouse Manager';
+  const base = isManager ? '/stock-returns/warehouse-manager' : '/stock-returns/warehouse-executive';
+
+  const [status, setStatus] = useState<string>('Submitted');
+  const [rows, setRows] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [sortKey, setSortKey] = useState<SortKey>('returnDate');
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [query, setQuery] = useState('');
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  const loadReturns = useCallback(async () => {
+  const load = useCallback(async () => {
     try {
       setLoading(true);
-      const response = await apiService.get('/stock-returns/warehouse-executive/list');
-      const returnsList = Array.isArray(response) ? response : (response as any)?.data || [];
-      setReturns(
-        returnsList.map((r: any) => ({
-          ...r,
-          status: r.status || r.returnStatus || 'Submitted',
-        })),
-      );
-    } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to load returns');
-      setReturns([]);
+      const qs = status && status !== ALL ? `?status=${encodeURIComponent(status)}` : '';
+      const res = await apiService.get(`${base}/list${qs}`);
+      setRows(Array.isArray(res) ? res : res?.data || []);
+    } catch (e: any) {
+      const m = errMsg(e, 'Failed to load returns');
+      if (Platform.OS === 'web') setBanner({ type: 'error', message: m });
+      else Alert.alert('Error', m);
+      setRows([]);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [base, status]);
 
   useFocusEffect(
     useCallback(() => {
-      loadReturns();
-    }, [loadReturns]),
+      load();
+    }, [load]),
   );
 
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadReturns();
-  };
-
-  const sortedReturns = useMemo(() => {
-    const dir = sortDir === 'asc' ? 1 : -1;
-    const list = [...returns];
-    list.sort((a, b) => {
-      let av = '';
-      let bv = '';
-      switch (sortKey) {
-        case 'returnNo':
-          av = String(a.returnNumber ?? a.returnId ?? '');
-          bv = String(b.returnNumber ?? b.returnId ?? '');
-          break;
-        case 'lrNo':
-          av = a.lrNumber || '';
-          bv = b.lrNumber || '';
-          break;
-        case 'finYear':
-          av = a.finYear || '';
-          bv = b.finYear || '';
-          break;
-        case 'schoolName':
-          av = resolveSchoolName(a);
-          bv = resolveSchoolName(b);
-          break;
-        case 'schoolCode':
-          av = resolveSchoolCode(a);
-          bv = resolveSchoolCode(b);
-          break;
-        case 'executive':
-          av = resolveExecutive(a);
-          bv = resolveExecutive(b);
-          break;
-        case 'returnDate':
-          av = a.returnDate || a.createdAt || '';
-          bv = b.returnDate || b.createdAt || '';
-          break;
-        case 'remarks':
-          av = resolveRemarks(a);
-          bv = resolveRemarks(b);
-          break;
-        case 'status':
-          av = resolveStatus(a);
-          bv = resolveStatus(b);
-          break;
-        default:
-          break;
-      }
-      if (sortKey === 'returnNo') {
-        const an = Number(av);
-        const bn = Number(bv);
-        if (!Number.isNaN(an) && !Number.isNaN(bn)) return (an - bn) * dir;
-      }
-      return av.localeCompare(bv, undefined, { sensitivity: 'base' }) * dir;
+  const visible = useMemo(() => {
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return rows;
+    return rows.filter((r) => {
+      const text = [r.returnId, r.customerName, r.schoolCode, dcCode(r), r.lrNumber, r.executiveName]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return words.every((w) => text.includes(w));
     });
-    return list;
-  }, [returns, sortKey, sortDir]);
-
-  const openReturn = (row: StockReturn) => {
-    navigation.navigate('StockReturnWarehouseVerify', { returnId: row._id });
-  };
+  }, [rows, query]);
 
   return (
     <ScreenShell
-      title="Return Stock List"
-      subtitle="Open a return to verify and submit to manager"
+      title="Stock Returns"
+      subtitle="Count what arrived and record the received quantity"
       loading={loading && !refreshing}
       refreshing={refreshing}
-      onRefresh={onRefresh}
+      onRefresh={() => {
+        setRefreshing(true);
+        load();
+      }}
     >
-      <View style={styles.sortRow}>
-        <View style={{ flex: 1 }}>
-          <WebSelect
-            value={sortKey}
-            onValueChange={(v) => setSortKey(v as SortKey)}
-            placeholder="Sort by"
-            items={[
-              { label: 'Sort: Return No', value: 'returnNo' },
-              { label: 'Sort: LR No', value: 'lrNo' },
-              { label: 'Sort: Fin Year', value: 'finYear' },
-              { label: 'Sort: School Name', value: 'schoolName' },
-              { label: 'Sort: School Code', value: 'schoolCode' },
-              { label: 'Sort: BDE', value: 'executive' },
-              { label: 'Sort: Return Date', value: 'returnDate' },
-              { label: 'Sort: Remarks', value: 'remarks' },
-              { label: 'Sort: Status', value: 'status' },
-            ]}
-          />
-        </View>
-        <TouchableOpacity style={styles.sortDirBtn} onPress={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}>
-          <Ionicons name={sortDir === 'asc' ? 'arrow-up-outline' : 'arrow-down-outline'} size={16} color={colors.textPrimary} />
-          <Text style={styles.sortDirText}>{sortDir === 'asc' ? 'Asc' : 'Desc'}</Text>
-        </TouchableOpacity>
-      </View>
+      {banner ? <MessageBanner type={banner.type} message={banner.message} onDismiss={() => setBanner(null)} /> : null}
+      <ChipRow
+        items={[{ key: ALL, label: 'All' }, ...RETURN_STATUS_FILTERS.map((f) => ({ key: f.value, label: f.label }))]}
+        value={status}
+        onChange={setStatus}
+      />
+      <View style={{ height: 8 }} />
+      <WebInput
+        placeholder="Search school, DC, LR no, return ID…"
+        value={query}
+        onChangeText={setQuery}
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
+      <View style={{ height: 8 }} />
 
-      {sortedReturns.length === 0 ? (
+      {visible.length === 0 && !loading ? (
         <EmptyState icon="↩️" title="No returns found" />
       ) : (
-        sortedReturns.map((row, index) => {
-          const status = resolveStatus(row);
-          const editable = canWarehouseEdit(row);
+        visible.map((r) => {
+          const label = r.statusLabel || returnStatusLabel(r.status);
+          const received = totalReceived(r);
           return (
-            <Card key={row._id}>
-              <CardTitle
-                title={`#${row.returnNumber ?? row.returnId ?? index + 1}`}
-                subtitle={resolveSchoolName(row) !== '-' ? resolveSchoolName(row) : undefined}
-                badge={status}
-                tone={toneFor(status)}
-              />
-              <InfoRow label="S.No" value={String(index + 1)} />
-              <InfoRow label="LR No" value={row.lrNumber || '-'} />
-              <InfoRow label="Fin Year" value={row.finYear || '-'} />
-              <InfoRow label="School Code" value={resolveSchoolCode(row)} />
-              <InfoRow label="BDE" value={resolveExecutive(row)} />
-              <InfoRow label="Return Date" value={formatReturnDate(row.returnDate)} />
-              <InfoRow label="Remarks" value={resolveRemarks(row)} />
+            <Card key={r._id} onPress={() => navigation.navigate('StockReturnWarehouseVerify', { returnId: r._id })}>
+              <CardTitle title={r.returnId || `#${String(r._id).slice(-6)}`} subtitle={r.customerName || undefined} badge={label} />
+              <InfoRow label="Status" value={label} bold />
+              <InfoRow label="School Code" value={r.schoolCode || '-'} />
+              <InfoRow label="DC No" value={dcCode(r)} />
+              <InfoRow label="LR No" value={r.lrNumber || '-'} />
+              <InfoRow label="LR Date" value={fmtDate(r.lrDate)} />
+              <InfoRow label="BDE" value={r.executiveName || '-'} />
+              <InfoRow label="Sent Qty" value={String(totalSent(r))} />
+              {received != null ? <InfoRow label="Received Qty" value={String(received)} /> : null}
+              <View style={{ height: 3, backgroundColor: returnStatusColor(r.status), borderRadius: 2, marginTop: 6 }} />
               <ActionRow>
                 <WebButton
-                  title={editable ? 'Verify / Update' : 'View'}
-                  variant={editable ? 'primary' : 'outline'}
-                  onPress={() => openReturn(row)}
+                  title={r.status === 'Submitted' ? 'Record Receipt' : 'View'}
+                  variant={r.status === 'Submitted' ? 'primary' : 'outline'}
+                  onPress={() => navigation.navigate('StockReturnWarehouseVerify', { returnId: r._id })}
                 />
               </ActionRow>
             </Card>
@@ -275,19 +151,3 @@ export default function ReturnsWarehouseExecutiveScreen({ navigation }: any) {
     </ScreenShell>
   );
 }
-
-const styles = StyleSheet.create({
-  sortRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  sortDirBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    minHeight: 48,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    backgroundColor: colors.backgroundLight,
-  },
-  sortDirText: { fontSize: 13, fontWeight: '600', color: colors.textPrimary },
-});

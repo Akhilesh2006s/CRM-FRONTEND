@@ -8,6 +8,7 @@ import { apiService } from '../../services/api';
 import { showAlert } from '../../utils/showAlert';
 import { colors } from '../../theme/colors';
 import { dmy, personName, pjpStatusLabel, pjpTone, time12, visitTone, weekday, type Pjp, type PjpItem } from '../../lib/pjp';
+import { captureSubmitGps } from '../../services/location';
 
 function ItemCard({ it, showStatus }: { it: PjpItem; showStatus: boolean }) {
   return (
@@ -121,7 +122,11 @@ export default function PjpDetailScreen() {
                 ) : null}
                 {p.canSubmit ? (
                   <View style={{ flex: 1 }}>
-                    <WebButton title="Submit plan" onPress={() => run(() => apiService.post(`/pjp/${id}/submit`, {}), 'Plan submitted')} disabled={busy} />
+                    <WebButton title="Submit plan" onPress={() => run(async () => {
+                      const { gps, warning: gpsWarning } = await captureSubmitGps();
+                      if (gpsWarning) showAlert('Location', gpsWarning);
+                      return apiService.post(`/pjp/${id}/submit`, { gps });
+                    }, 'Plan submitted')} disabled={busy} />
                   </View>
                 ) : null}
                 {p.canDelete ? (

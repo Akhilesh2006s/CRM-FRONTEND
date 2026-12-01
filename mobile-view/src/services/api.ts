@@ -81,6 +81,21 @@ export const getApiUrl = (): string => {
 
 const API_BASE_URL = getApiUrl();
 
+/**
+ * One active device (spec 3.7): the server answers 401 SESSION_REVOKED when this phone's session was
+ * replaced (Device Reset / login on a new phone). AuthContext registers a handler that signs out.
+ */
+let sessionRevokedHandler: ((message: string) => void) | null = null;
+export function onSessionRevoked(handler: ((message: string) => void) | null) {
+  sessionRevokedHandler = handler;
+}
+axios.interceptors.response.use(undefined, (error) => {
+  if (error?.response?.status === 401 && error.response?.data?.code === 'SESSION_REVOKED' && sessionRevokedHandler) {
+    sessionRevokedHandler(String(error.response.data.message || 'You were signed out.'));
+  }
+  return Promise.reject(error);
+});
+
 /** @deprecated Use getApiUrl() */
 export const DEV_API_URL = API_BASE_URL;
 

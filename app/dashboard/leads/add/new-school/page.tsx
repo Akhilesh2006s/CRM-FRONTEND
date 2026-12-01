@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox'
 import { getCurrentUser } from '@/lib/auth'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
 import { useProducts } from '@/hooks/useProducts'
@@ -500,7 +501,10 @@ export default function NewSchoolPage() {
         throw new Error('Please select at least one product.')
       }
       
-      await apiRequest('/dc-orders/create', { method: 'POST', body: JSON.stringify(payload) })
+      // GPS hit for the lead submit (spec 3.3): always sent; a failed capture is sent as such and shown.
+      const { gps, warning } = await captureSubmitGps()
+      if (warning) toast.warning(`${warning} The lead is still saved; the missing location is recorded.`)
+      await apiRequest('/dc-orders/create', { method: 'POST', body: JSON.stringify({ ...payload, gps }) })
       toast.success('New school lead created successfully!')
       router.push('/dashboard/leads/followup')
     } catch (err: any) {

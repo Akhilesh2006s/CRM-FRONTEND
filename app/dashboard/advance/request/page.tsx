@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { usePermissions } from '@/components/permissions/PermissionsProvider'
 import { ADVANCE_TYPES, advanceRequestApprovalDescription } from '@/lib/advance'
 
@@ -27,7 +28,10 @@ export default function RequestAdvancePage() {
     setBusy(true)
     setError('')
     try {
-      await apiRequest('/advances', { method: 'POST', body: JSON.stringify(form) })
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps()
+      if (gpsWarning) toast.warning(gpsWarning)
+      await apiRequest('/advances', { method: 'POST', body: JSON.stringify({ ...form, gps }) })
       toast.success('Advance request submitted')
       router.push('/dashboard/advance/status')
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to submit advance.') }

@@ -110,7 +110,6 @@ export const RBAC_NAV_MODULES: RbacNavModule[] = [
       { label: 'Add Trainer', href: '/dashboard/training/trainers/new' },
       { label: 'Active Trainers', href: '/dashboard/training/trainers/active' },
       { label: 'Trainers Dashboard', href: '/dashboard/training/dashboard' },
-      { label: 'Assign Training/Service', href: '/dashboard/training/assign' },
       { label: 'Trainings List', href: '/dashboard/training/list' },
       { label: 'Services List', href: '/dashboard/training/services' },
       { label: 'Inactive Trainers', href: '/dashboard/training/trainers/inactive' },

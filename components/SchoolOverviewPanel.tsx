@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { apiRequest } from '@/lib/api'
+import PreDcExceptionPanel from '@/components/clients/PreDcExceptionPanel'
 
 type Overview = {
   lead: Record<string, any>
@@ -82,6 +83,9 @@ export default function SchoolOverview({ leadId }: { leadId: string }) {
           <Line key={o._id} main={`${o.dc_code || 'Deal'} · ${o.status || ''}`} sub={[(o.products || []).map((p: any) => p.product_name).filter(Boolean).join(', '), date(o.createdAt)].filter(Boolean).join(' · ')} />
         ))}
       </Section>
+      {data.orders.length > 0 ? (
+        <PreDcExceptionPanel schoolCode={l.school_code || undefined} orders={data.orders} />
+      ) : null}
       <Section title={`DCs / Material & Kits (${data.dcs.length})`}>
         {data.dcs.map((d) => (
           <Line key={d._id} main={`${d.dc_code || 'DC'} · ${d.status || ''}`} sub={date(d.createdAt)} />
@@ -91,6 +95,11 @@ export default function SchoolOverview({ leadId }: { leadId: string }) {
         {data.payments.map((p) => (
           <Line key={p._id} main={`${money(p.amount)} · ${p.status || ''}`} sub={[p.paymentMethod, date(p.paymentDate || p.createdAt)].filter(Boolean).join(' · ')} />
         ))}
+        {l.school_code ? (
+          <Link className="mt-2 inline-block text-sky-700 underline text-sm" href={`/dashboard/payments/school/${encodeURIComponent(l.school_code)}`}>
+            School payments (all years)
+          </Link>
+        ) : null}
       </Section>
       <Section title={`Visits (${data.visits.length})`}>
         {data.visits.map((v) => (

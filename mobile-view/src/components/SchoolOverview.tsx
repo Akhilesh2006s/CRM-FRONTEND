@@ -3,6 +3,8 @@ import { ActivityIndicator, Linking, StyleSheet, Text, TouchableOpacity, View } 
 import { apiService } from '../services/api';
 import { colors } from '../theme/colors';
 import SchoolLocation from './SchoolLocation';
+import PreDcExceptionPanel from './PreDcExceptionPanel';
+import { navigateRoot } from '../navigation/navigationRef';
 
 export type Overview = {
   lead: Record<string, any>;
@@ -121,6 +123,10 @@ export default function SchoolOverview({
       </Section>
       ) : null}
 
+      {show('deals') && data.orders.length > 0 ? (
+        <PreDcExceptionPanel schoolCode={l.school_code || undefined} orders={data.orders} />
+      ) : null}
+
       {show('dcs') ? (
       <Section title={`DCs / Material & Kits (${data.dcs.length})`}>
         {data.dcs.map((d) => (
@@ -134,6 +140,11 @@ export default function SchoolOverview({
         {data.payments.map((p) => (
           <Line key={p._id} main={`${money(p.amount)} · ${p.status || ''}`} sub={[p.paymentMethod, date(p.paymentDate || p.createdAt)].filter(Boolean).join(' · ')} />
         ))}
+        {l.school_code ? (
+          <TouchableOpacity onPress={() => navigateRoot('SchoolPayments', { schoolCode: String(l.school_code) })}>
+            <Text style={styles.action}>School payments (all years) ›</Text>
+          </TouchableOpacity>
+        ) : null}
       </Section>
       ) : null}
 

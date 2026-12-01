@@ -11,6 +11,7 @@ import { apiRequest } from '@/lib/api'
 import { getCurrentUser } from '@/lib/auth'
 import { displayClientSchoolCode, schoolMapKey } from '@/lib/clientSchoolCode'
 import { toast } from 'sonner'
+import { usePostDcStatus, PRE_DC_LOCKED_MESSAGE } from '@/components/clients/PreDcExceptionPanel'
 
 const PAYMENT_MODES = ['Cash', 'UPI', 'NEFT/RTGS', 'Cheque', 'Bank Transfer', 'Credit Card', 'Debit Card', 'Online Payment', 'Other']
 
@@ -34,6 +35,9 @@ function responseRows<T>(response: ListResponse<T> | null | undefined): T[] {
 export default function AddPaymentPage() {
   const [schools, setSchools] = useState<School[]>([])
   const [school, setSchool] = useState<string | undefined>(undefined)
+  // V1.2 §4.3: payments open after the school's DC is completed (or a pre-DC exception).
+  const { status: postDc } = usePostDcStatus({ schoolCode: school })
+  const paymentsLocked = Boolean(school && postDc && !postDc.modules?.payments?.allowed)
   const [amount, setAmount] = useState('')
   const [mode, setMode] = useState('Cash')
   const [financialYear, setFinancialYear] = useState('2024-25')
@@ -604,7 +608,8 @@ export default function AddPaymentPage() {
             }}>
               Clear
             </Button>
-            <Button type="submit" disabled={saving || !school || !amount}>
+            {paymentsLocked && <p className="text-sm text-amber-700 self-center">{PRE_DC_LOCKED_MESSAGE}</p>}
+            <Button type="submit" disabled={saving || !school || !amount || paymentsLocked}>
               {saving ? 'Saving…' : 'Add Payment'}
             </Button>
           </div>

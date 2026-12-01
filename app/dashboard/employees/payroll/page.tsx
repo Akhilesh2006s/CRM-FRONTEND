@@ -75,9 +75,13 @@ export default function PayrollPage() {
   const [busy, setBusy] = useState('')
   const [search, setSearch] = useState('')
   const [superAdmin, setSuperAdmin] = useState(false)
+  // Spec 5.1 / O-07: only Admin and Super Admin change the number of paid days; HR edits the rest.
+  const [canEditDays, setCanEditDays] = useState(false)
 
   useEffect(() => {
-    setSuperAdmin(isSuperAdmin(getCurrentUser() as any))
+    const me = getCurrentUser() as any
+    setSuperAdmin(isSuperAdmin(me))
+    setCanEditDays(isSuperAdmin(me) || me?.role === 'Admin')
   }, [])
 
   const applyData = (next: PayrollData) => {
@@ -184,7 +188,8 @@ export default function PayrollPage() {
       className={`${width} h-8 bg-white text-right`}
       value={inputs[id]?.[key] ?? ''}
       placeholder={placeholder}
-      disabled={!editable}
+      disabled={!editable || (key === 'paidDays' && !canEditDays)}
+      title={key === 'paidDays' && !canEditDays ? 'Only Admin or Super Admin can change paid days' : undefined}
       onChange={(e) => setInput(id, { [key]: e.target.value } as Partial<Inputs>)}
     />
   )
@@ -198,6 +203,11 @@ export default function PayrollPage() {
             Salary is worked out from each employee&apos;s CTC: Basic 60% of gross, Conveyance ₹900, HRA the rest; PF 12% of basic,
             ESI (gross up to ₹21,000), PT slab; pro-rated by paid days.
           </p>
+          {!canEditDays && (
+            <p className="text-xs text-neutral-500 mt-1">
+              Paid days come from attendance and approved leave. Only Admin or Super Admin can change the number of days.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <div>
@@ -297,6 +307,7 @@ export default function PayrollPage() {
                     <td className="px-2 py-1.5">
                       {numInput(r.employeeId, 'paidDays', 'w-16')}
                       <div className="text-neutral-400">of {r.daysInMonth}</div>
+                      {editable && !canEditDays && <div className="text-neutral-400">Admin only</div>}
                       {editable && (r.paidDaysEdited
                         ? <div className="text-amber-700">edited (auto {r.autoPaidDays})</div>
                         : <div className="text-neutral-400">auto</div>)}

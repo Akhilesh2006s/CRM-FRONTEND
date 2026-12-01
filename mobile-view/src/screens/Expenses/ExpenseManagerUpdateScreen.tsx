@@ -18,8 +18,9 @@ import {
   firstLevelAmount,
   firstLevelApprovedBy,
 } from '../../lib/expenseApproval';
+import { expenseCycleText, roadKmText, type ExpenseCycleFields } from '../../lib/expenseCycle';
 
-type Expense = ApprovalExpense & {
+type Expense = ApprovalExpense & ExpenseCycleFields & {
   _id: string;
   title: string;
   amount: number;
@@ -275,11 +276,12 @@ export default function ExpenseManagerUpdateScreen({ navigation, route }: any) {
               </View>
               <Text style={styles.statusLine}>{expenseStatusText(exp)}</Text>
               <Text style={styles.meta}>Date of expense: {formatDate(exp.date)}</Text>
+              <Text style={[styles.meta, exp.approvalWindowState === 'closed' ? { color: '#B91C1C' } : null]}>{expenseCycleText(exp)}</Text>
               {isTravel(exp) ? (
                 <View style={styles.kmBox}>
                   <View style={styles.kmCell}>
                     <Text style={styles.kmLabel}>GPS KM</Text>
-                    <Text style={styles.kmValue}>{gpsKm(exp).toFixed(2)}</Text>
+                    <Text style={styles.kmValue}>{roadKmText(exp)}</Text>
                     <Text style={styles.kmSub}>Start Day → End Day</Text>
                   </View>
                   <View style={styles.kmCell}>

@@ -22,8 +22,9 @@ import {
 import { ExpenseBillButton } from '../../components/expenses/ExpenseBillViewer';
 import ExpenseDateFilterBar from '../../components/expenses/ExpenseDateFilterBar';
 import { EMPTY_EXPENSE_FILTER, expenseYears, filterExpenses } from '../../lib/expenseDateFilter';
+import { expenseCycleText, roadKmText, type ExpenseCycleFields } from '../../lib/expenseCycle';
 
-type Expense = ApprovalExpense & {
+type Expense = ApprovalExpense & ExpenseCycleFields & {
   _id: string;
   title?: string;
   amount: number;
@@ -225,6 +226,7 @@ export default function ExpenseMyScreen({ navigation, route }: any) {
               </View>
               <InfoRow label="Amount" value={Number(expense.employeeAmount ?? expense.amount).toFixed(2)} bold />
               <InfoRow label="Approved" value={expense.approvedAmount != null ? expense.approvedAmount.toFixed(2) : '-'} />
+              <InfoRow label="Cycle" value={expenseCycleText(expense)} />
               {expense.status === 'Rejected' && expense.rejectionReason ? (
                 <Text style={styles.rejectionText}>Rejection remarks: {expense.rejectionReason}</Text>
               ) : null}

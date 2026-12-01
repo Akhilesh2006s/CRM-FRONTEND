@@ -21,9 +21,10 @@ import {
   firstLevelApprovedBy,
 } from '@/lib/expenseApproval'
 import { toast } from 'sonner'
+import { ExpenseCycleInfo, roadKmText, type ExpenseCycleFields } from '@/components/expenses/ExpenseCycleInfo'
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown } from 'lucide-react'
 
-type Expense = ApprovalExpense & {
+type Expense = ApprovalExpense & ExpenseCycleFields & {
   _id: string
   title: string
   amount: number
@@ -414,9 +415,10 @@ export default function ManagerExpenseUpdatePage() {
                         <TableCell>
                           <div>{getExpenseType(expense.category)}</div>
                           <div className="text-[11px] text-neutral-500 max-w-[180px]">{expenseStatusText(expense)}</div>
+                          <ExpenseCycleInfo expense={expense} />
                         </TableCell>
                         <TableCell className="whitespace-nowrap font-medium text-red-600">
-                          {isTravel(expense) ? `${gpsKm(expense)} Kms` : <span className="text-neutral-400">-</span>}
+                          {isTravel(expense) ? `${roadKmText(expense)} Kms` : <span className="text-neutral-400">-</span>}
                         </TableCell>
                         <TableCell className="whitespace-nowrap font-medium">
                           {isTravel(expense) && expense.approxKms

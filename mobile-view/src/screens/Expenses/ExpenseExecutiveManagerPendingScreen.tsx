@@ -11,10 +11,11 @@ import { navigateRoot } from '../../navigation/navigationRef';
 import { type ApprovalExpense, expenseStatusColor, expenseStatusText } from '../../lib/expenseApproval';
 import ExpenseDateFilterBar from '../../components/expenses/ExpenseDateFilterBar';
 import { EMPTY_EXPENSE_FILTER, expenseYears, filterExpenses } from '../../lib/expenseDateFilter';
+import { expenseCycleText, roadKmText, type ExpenseCycleFields } from '../../lib/expenseCycle';
 
 type Person = { _id: string; name: string; email?: string };
 
-type Expense = ApprovalExpense & {
+type Expense = ApprovalExpense & ExpenseCycleFields & {
   _id: string;
   title?: string;
   amount: number;
@@ -193,11 +194,12 @@ export default function ExpenseExecutiveManagerPendingScreen({ navigation, route
             {exp.category?.toLowerCase() === 'travel' ? (
               <InfoRow
                 label="GPS KM / Employee KM"
-                value={`${Number(exp.trackedDistanceKm ?? 0).toFixed(2)} / ${exp.approxKms ? Number(exp.approxKms).toFixed(2) : '-'}`}
+                value={`${roadKmText(exp)} / ${exp.approxKms ? Number(exp.approxKms).toFixed(2) : '-'}`}
               />
             ) : null}
             <InfoRow label="Raised" value={formatDateTime(exp.createdAt)} />
             <InfoRow label="Pending month" value={getPendingMonth(exp)} />
+            <InfoRow label="Cycle" value={expenseCycleText(exp)} />
             <ActionRow>
               <View style={styles.reviewBtn}>
                 <Text style={styles.reviewBtnText}>Review & Approve</Text>

@@ -1220,11 +1220,12 @@ function ClientDCPageInner() {
           }
         }
         // Calculate return value from approved returns
-        const approvedReturns = returns.filter((r: any) => ['Approved', 'Partially Approved', 'Stock Updated', 'Closed'].includes(r.status))
+        const approvedReturns = returns.filter((r: any) => ['Completed', 'Approved', 'Partially Approved', 'Stock Updated', 'Closed'].includes(r.status))
         totalReturnValue = approvedReturns.reduce((sum: number, r: any) => {
           // Calculate return value from products
           const returnValue = r.products?.reduce((productSum: number, product: any) => {
-            const approvedQty = Number(product.approvedQty) || 0
+            // V1.2: credited qty = BDE return qty (server creditQty); legacy approvals keep approvedQty
+              const approvedQty = Number(product.creditQty ?? product.approvedQty) || 0
             // Try to get price from matching product in paymentBreakdown
             const matchingProduct = paymentBreakdown.find((pb: any) => {
               const pbName = (pb.product || '').toLowerCase().trim()

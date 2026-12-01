@@ -1,311 +1,99 @@
-import React, { useState, useEffect, useRef } from 'react';
+/**
+ * BDE stock return — create / edit (V1.2 §9).
+ * A return is built from an existing completed DC: pick the DC (GET /stock-returns/dc-sources),
+ * rows come from the server (GET /stock-returns/dc-source/:dcId) with the DC's Sent Qty (read-only).
+ * The BDE enters Return Qty per row (whole numbers, ≤ max) and the LR number, then submits.
+ * Draft / Sent Back returns are edited here; any other status opens read-only.
+ * Route params: returnId (edit / view), dcId, orderId, schoolCode (preselect a DC).
+ */
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  TextInput,
   Alert,
   ActivityIndicator,
-  FlatList,
   Image,
   Platform,
-  Modal,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../../theme/colors';
-import { typography } from '../../theme/typography';
 import { apiService, getApiUrl } from '../../services/api';
-import { phoneDigitsError, sanitizePhoneDigits } from '../../utils/phone';
-import ScreenShell from '../../ui/ScreenShell';
-import { WebInput, WebSelect, WebButton } from '../../ui/WebPrimitives';
-import { Card, CardTitle, InfoRow, EmptyState, SectionTitle, toneFor } from '../../ui/Kit';
-import { useAuth } from '../../context/AuthContext';
-import { findMatchingOrderProduct } from '../../lib/crm/clientDcProductRows';
-import { printReturnSlip } from '../../lib/returnSlip';
-
+import ScreenShell, { PageSection } from '../../ui/ScreenShell';
+import { WebInput, WebSelect, WebButton, WebLabel } from '../../ui/WebPrimitives';
+import { Card, CardTitle, InfoRow, ActionRow, EmptyState } from '../../ui/Kit';
 import PickDateField from '../../ui/DateField';
-/** Same lists as web app/dashboard/returns/executive/page.tsx */
+import { printReturnSlip } from '../../lib/returnSlip';
+import { returnStatusLabel, returnStatusColor } from '../../utils/returnStatus';
+
+/** Same lists as the web BDE return form. */
 const RETURN_TYPES = ['Damaged', 'Expired', 'Wrong Print', 'Excess', 'Wrong item', 'Replacement'];
 const RETURN_REASONS = ['Damaged', 'Expired', 'Wrong Print', 'Excess', 'Wrong item', 'Replacement', 'Customer request', 'Quality issue', 'Other'];
-/** Photo evidence is mandatory only for these return types. */
-const PHOTO_REQUIRED_TYPES = ['Damaged', 'Expired', 'Wrong Print'];
+const EDITABLE_STATUSES = ['Draft', 'Sent Back'];
 
-/** Specimen copies and other Training Material went out free; they are not returned against a sale. */
-function isFreeDcLine(p: { category?: string; itemType?: string }): boolean {
-  const cat = String(p?.category || '').toLowerCase().replace(/[^a-z]/g, '');
-  return String(p?.itemType || '') === 'Specimen Copy' || cat.startsWith('training') || cat === 'shortage';
-}
-
-function defaultFinYear(fromDate?: string) {
-  const d = fromDate ? new Date(fromDate) : new Date();
-  const y = d.getFullYear();
-  return `${y}-${String(y + 1).slice(-2)}`;
-}
-
-function dcNoFrom(dc: any) {
-  const dcId = String(dc._id || '');
-  if (dc.createdAt) {
-    const year = new Date(dc.createdAt).getFullYear();
-    return `${String(year).slice(-2)}-${String(year + 1).slice(-2)}/${dcId.slice(-4)}`;
-  }
-  return `DC-${dcId.slice(-6)}`;
-}
-
-function productQuantity(product: any): number {
-  for (const value of [
-    product?.deliveredQuantity,
-    product?.deliverableQuantity,
-    product?.quantity,
-    product?.strength,
-    product?.qty,
-    product?.requestedQuantity,
-  ]) {
-    const quantity = Number(value);
-    if (Number.isFinite(quantity) && quantity > 0) return quantity;
-  }
-  return 0;
-}
-
-function productUnitPrice(product: any): number {
-  const prices = [product?.unit_price, product?.unitPrice, product?.price];
-  const positivePrice = prices.find((value) => Number.isFinite(Number(value)) && Number(value) > 0);
-  if (positivePrice !== undefined) return Number(positivePrice);
-  // Older DC records can have an empty unit-price field while still retaining
-  // the line total. Recover the original price from that total when possible.
-  const total = Number(product?.total ?? product?.totalAmount ?? product?.amount);
-  const quantity = productQuantity(product);
-  if (Number.isFinite(total) && total > 0 && quantity > 0) return total / quantity;
-  const storedPrice = prices.find((value) => Number.isFinite(Number(value)));
-  return storedPrice === undefined ? 0 : Number(storedPrice);
-}
-
-function loadCompletedDcOptions(dcs: any[]) {
-  return dcs
-    .map((dc) => mapCompletedDcToOption(dc))
-    .filter(Boolean);
-}
-
-/** One DC line with its class / series / level / deliverables (web mergeDcProductLines). */
-function dcLineRow(raw: any, matched: any | null) {
-  const pick = (k: string) => String(raw?.[k] ?? matched?.[k] ?? '').trim();
-  return {
-    product_name: String(
-      raw?.product_name || raw?.product || raw?.productName || raw?.name || matched?.product_name || matched?.product || ''
-    ).trim(),
-    class: pick('class'),
-    level: pick('level'),
-    subject: pick('subject'),
-    productCategory: pick('productCategory'),
-    specs: pick('specs'),
-    category: raw?.category ?? matched?.category,
-    itemType: raw?.itemType ?? matched?.itemType,
-    quantity: productQuantity(raw) || productQuantity(matched),
-    unit_price: productUnitPrice(raw) || productUnitPrice(matched),
-  };
-}
-
-function normalizeDcProducts(dc: any, order: any | null) {
-  const productDetails = Array.isArray(dc?.productDetails) ? dc.productDetails : [];
-  const orderList = Array.isArray(order?.products) ? order.products : [];
-  const used = new Set<number>();
-  const fromDetails = productDetails
-    .map((p: any, idx: number) => dcLineRow(p, findMatchingOrderProduct(orderList, p, idx, used)))
-    .filter((p: { product_name: string }) => p.product_name);
-
-  if (fromDetails.length > 0) return fromDetails;
-
-  const orderProducts = orderList
-    .map((p: any) => dcLineRow(p, p))
-    .filter((p: { product_name: string }) => p.product_name);
-
-  if (orderProducts.length > 0) return orderProducts;
-
-  if (dc?.product) {
-    return [
-      {
-        product_name: String(dc.product).trim(),
-        quantity: productQuantity(dc),
-        unit_price: 0,
-      },
-    ];
-  }
-
-  return [];
-}
-
-function mapCompletedDcToOption(dc: any) {
-  const order = dc.dcOrderId && typeof dc.dcOrderId === 'object' ? dc.dcOrderId : null;
-  const linkedDcOrderId = order?._id
-    ? String(order._id)
-    : typeof dc.dcOrderId === 'string'
-      ? dc.dcOrderId
-      : '';
-
-  const schoolName = (order?.school_name || dc.customerName || '').trim();
-  if (!schoolName) return null;
-
-  const products = normalizeDcProducts(dc, order);
-
-  return {
-    _id: String(dc._id),
-    linkedDcOrderId,
-    dc_code: dcNoFrom(dc),
-    school_name: schoolName,
-    school_code: order?.school_code || '',
-    school_type: order?.school_type || '',
-    contact_person: order?.contact_person || '',
-    contact_mobile: order?.contact_mobile || dc.customerPhone || '',
-    address: order?.address || dc.customerAddress || '',
-    location: order?.location || '',
-    city: order?.city || '',
-    zone: order?.zone || '',
-    cluster_code: order?.cluster_code || '',
-    transport_name: order?.transport_name || dc.transport || '',
-    year: order?.year || '',
-    createdAt: dc.completedAt || dc.createdAt,
-    lrNo: dc.lrNo || '',
-    products,
-  };
-}
-
-function DateField({
-  label,
-  value,
-  onChange,
-  required,
-  minDate,
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  required?: boolean;
-  minDate?: string;
-}) {
-  const changeDate = (nextValue: string) => {
-    if (minDate && nextValue && nextValue < minDate) {
-      Alert.alert('Invalid date', `${label} cannot be earlier than today.`);
-      return;
-    }
-    onChange(nextValue);
-  };
-  return (
-    <View style={{ marginBottom: 12 }}>
-      <Text style={formStyles.label}>
-        {label}
-        {required ? ' *' : ''}
-      </Text>
-      {Platform.OS === 'web' ? (
-        React.createElement('input', {
-          type: 'date',
-          value: value || '',
-          min: minDate,
-          onChange: (e: any) => changeDate(e.target.value || ''),
-          style: {
-            width: '100%',
-            padding: 12,
-            borderRadius: 12,
-            border: '1px solid #E2E8F0',
-            fontSize: 16,
-            backgroundColor: '#fff',
-            color: '#1E293B',
-            boxSizing: 'border-box',
-          },
-        })
-      ) : (
-        <PickDateField placeholder="Select date" value={value} onChange={changeDate} />
-      )}
-    </View>
-  );
-}
-
-function localTodayDate() {
-  const today = new Date();
-  const month = String(today.getMonth() + 1).padStart(2, '0');
-  const day = String(today.getDate()).padStart(2, '0');
-  return `${today.getFullYear()}-${month}-${day}`;
-}
-
-function FutureCalendarField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const today = localTodayDate();
-  const [month, setMonth] = useState(() => {
-    const source = value ? new Date(`${value}T00:00:00`) : new Date();
-    return new Date(source.getFullYear(), source.getMonth(), 1);
-  });
-  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const firstDay = month.getDay();
-  const changeMonth = (offset: number) => setMonth((current) => new Date(current.getFullYear(), current.getMonth() + offset, 1));
-  const isCurrentMonth = month.getFullYear() === new Date().getFullYear() && month.getMonth() === new Date().getMonth();
-  const display = value ? new Date(`${value}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : 'Select return date';
-
-  return <View style={{ marginBottom: 12 }}>
-    <Text style={formStyles.label}>{label} *</Text>
-    <TouchableOpacity style={calendarStyles.field} onPress={() => setOpen(true)}><Text style={calendarStyles.fieldText}>{display}</Text><Text style={calendarStyles.icon}>▣</Text></TouchableOpacity>
-    <Modal transparent visible={open} animationType="fade" onRequestClose={() => setOpen(false)}>
-      <View style={calendarStyles.overlay}><View style={calendarStyles.modal}>
-        <View style={calendarStyles.header}><TouchableOpacity onPress={() => changeMonth(-1)} disabled={isCurrentMonth} style={[calendarStyles.nav, isCurrentMonth && calendarStyles.navDisabled]}><Text style={calendarStyles.navText}>‹</Text></TouchableOpacity><Text style={calendarStyles.monthTitle}>{month.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}</Text><TouchableOpacity onPress={() => changeMonth(1)} style={calendarStyles.nav}><Text style={calendarStyles.navText}>›</Text></TouchableOpacity></View>
-        <View style={calendarStyles.grid}>{['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((day) => <Text key={day} style={calendarStyles.weekday}>{day}</Text>)}
-          {Array.from({ length: firstDay }).map((_, index) => <View key={`blank-${index}`} style={calendarStyles.day} />)}
-          {Array.from({ length: daysInMonth }).map((_, index) => { const day = index + 1; const date = new Date(month.getFullYear(), month.getMonth(), day); const iso = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; if (iso < today) return <View key={day} style={calendarStyles.day} />; return <TouchableOpacity key={day} style={[calendarStyles.day, value === iso && calendarStyles.selectedDay]} onPress={() => { onChange(iso); setOpen(false); }}><Text style={[calendarStyles.dayText, value === iso && calendarStyles.selectedDayText]}>{day}</Text></TouchableOpacity>; })}
-        </View>
-        <TouchableOpacity style={calendarStyles.closeButton} onPress={() => setOpen(false)}><Text style={calendarStyles.closeText}>Cancel</Text></TouchableOpacity>
-      </View></View>
-    </Modal>
-  </View>;
-}
-
-const NEXT_ACTION_BY_STATUS: Record<string, string> = {
-  Draft: 'Complete & Submit',
-  Submitted: 'Warehouse Verification',
-  Received: 'Under Review',
-  'Pending Manager Approval': 'Manager Decision',
-  Approved: 'Closed',
-  'Partially Approved': 'Closed',
-  Rejected: '—',
-  'Sent Back': 'Resubmit',
-  'Stock Updated': 'Closed',
-  Closed: '—',
+type DcSource = {
+  dcId: string;
+  dcCode?: string;
+  dcOrderId?: string;
+  schoolName?: string;
+  schoolCode?: string;
+  zone?: string;
+  completedAt?: string;
+  lrNo?: string;
+  totalSentQty?: number;
 };
 
-function formatDate(d: string | Date | undefined) {
-  if (!d) return '—';
-  try {
-    return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  } catch {
-    return '—';
+type Row = {
+  dcLineKey: string;
+  product: string;
+  class: string;
+  level: string;
+  subject: string;
+  productCategory: string;
+  specs: string;
+  term: string;
+  sentQty: number;
+  alreadyReturnedQty: number;
+  maxReturnQty: number;
+  returnText: string;
+  reason: string;
+  remarks: string;
+};
+
+function errMsg(e: any, fallback: string) {
+  return e?.response?.data?.message || e?.message || fallback;
+}
+
+function notify(title: string, message: string, onOk?: () => void) {
+  if (Platform.OS === 'web') {
+    if (typeof window !== 'undefined') window.alert(`${title}\n\n${message}`);
+    onOk?.();
+    return;
   }
+  Alert.alert(title, message, [{ text: 'OK', onPress: onOk }]);
 }
 
-function formatDateTime(d: string | Date | undefined) {
-  if (!d) return '—';
-  try {
-    return new Date(d).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true });
-  } catch {
-    return '—';
-  }
+function fmtDate(v?: string) {
+  if (!v) return '-';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '-';
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
-function cell(value: string | number | undefined | null) {
-  if (value === undefined || value === null || value === '') return '—';
-  return String(value);
+function toYmd(v?: string) {
+  if (!v) return '';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 10);
 }
 
-function getSaleIdFromReturn(ret: any) {
-  if (ret?.saleId) return String(ret.saleId);
-  if (ret?.dcOrderId && typeof ret.dcOrderId === 'object' && ret.dcOrderId.dc_code) {
-    return ret.dcOrderId.dc_code;
-  }
-  if (typeof ret?.dcOrderId === 'string') return ret.dcOrderId;
-  return '—';
-}
-
-function getTotalQty(ret: any, rows: ProductRow[]) {
-  if (ret?.totalQuantity != null) return ret.totalQuantity;
-  if (ret?.returnQty != null) return ret.returnQty;
-  return rows.reduce((s, r) => s + (parseInt(r.returnQty, 10) || 0), 0);
+function idOf(v: any): string {
+  if (!v) return '';
+  if (typeof v === 'object') return String(v._id || v.id || '');
+  return String(v);
 }
 
 function resolvePhotoUrl(url: string) {
@@ -315,264 +103,188 @@ function resolvePhotoUrl(url: string) {
   return url.startsWith('/') ? `${base}${url}` : `${base}/${url}`;
 }
 
-function ReadOnlyField({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={viewStyles.fieldWrap}>
-      <Text style={viewStyles.fieldLabel}>{label}</Text>
-      <View style={viewStyles.fieldBox}>
-        <Text style={viewStyles.fieldValue}>{value}</Text>
-      </View>
-    </View>
-  );
+/** Fallback line match when a saved return line has no dcLineKey. */
+function lineSig(p: any) {
+  return [p.product, p.class, p.level, p.subject, p.productCategory, p.specs]
+    .map((x) => String(x ?? '').trim().toLowerCase())
+    .join('|');
 }
-
-type ProductRow = {
-  id: string;
-  product: string;
-  class: string;
-  level: string;
-  subject: string;
-  productCategory: string;
-  specs: string;
-  soldQty: number;
-  returnQty: string;
-  unitPrice: string;
-  reason: string;
-  remarks: string;
-};
-
-function productsToRows(order: any): ProductRow[] {
-  const list = (Array.isArray(order?.products) ? order.products : []).filter((p: any) => !isFreeDcLine(p));
-  return list.map((p: any, i: number) => ({
-    id: `row-${order._id}-${i}`,
-    product: p.product_name || p.product || '',
-    class: String(p.class || ''),
-    level: String(p.level || ''),
-    subject: String(p.subject || ''),
-    productCategory: String(p.productCategory || ''),
-    specs: String(p.specs || ''),
-    soldQty: productQuantity(p),
-    returnQty: '',
-    unitPrice: String(productUnitPrice(p)),
-    reason: '',
-    remarks: '',
-  }));
-}
-
-const EMPTY_LINE_FIELDS = { class: '', level: '', subject: '', productCategory: '', specs: '' };
 
 export default function StockReturnAddScreen({ navigation, route }: any) {
-  const { user } = useAuth();
-  const returnIdParam = route?.params?.returnId as string | undefined;
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [completedDcs, setCompletedDcs] = useState<any[]>([]);
-  const [warehouseLocations, setWarehouseLocations] = useState<string[]>([]);
-  const [availableProducts, setAvailableProducts] = useState<string[]>([]);
-  const [existingReturn, setExistingReturn] = useState<any>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const params = route?.params || {};
+  const returnIdParam = params.returnId as string | undefined;
+  const presetDcId = String(params.dcId || '').trim();
+  const presetOrderId = String(params.orderId || '').trim();
+  const presetSchoolCode = String(params.schoolCode || '').trim();
 
-  const [customerName, setCustomerName] = useState('');
-  const [saleId, setSaleId] = useState('');
-  const [dcOrderId, setDcOrderId] = useState('');
-  const [selectedCompletedDcId, setSelectedCompletedDcId] = useState('');
-  const [warehouse, setWarehouse] = useState('Main Warehouse');
-  const [returnDate, setReturnDate] = useState(new Date().toISOString().split('T')[0]);
-  const [returnType, setReturnType] = useState('');
-  /** Every return line: the DC's lines (kept while switching product) plus rows added by hand. */
-  const [productRows, setProductRows] = useState<ProductRow[]>([]);
-  /** Ids of rows that came from the selected DC; only those of `returnProduct` are shown. */
-  const [dcLineIds, setDcLineIds] = useState<string[]>([]);
-  const [returnProduct, setReturnProduct] = useState('');
-  const [evidencePhotos, setEvidencePhotos] = useState<string[]>([]);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [executiveRemarks, setExecutiveRemarks] = useState('');
-  const [displayReturnId, setDisplayReturnId] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<'' | 'draft' | 'submit'>('');
+  const [existing, setExisting] = useState<any>(null);
+  const [returnDocId, setReturnDocId] = useState<string>('');
+
+  const [sources, setSources] = useState<DcSource[]>([]);
+  const [sourcesError, setSourcesError] = useState('');
+  const [search, setSearch] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
+
+  const [dcId, setDcId] = useState('');
+  const [dcInfo, setDcInfo] = useState<any>(null);
+  const [dcLoading, setDcLoading] = useState(false);
+  const [dcError, setDcError] = useState('');
+  const [rows, setRows] = useState<Row[]>([]);
+
   const [lrNumber, setLrNumber] = useState('');
   const [lrDate, setLrDate] = useState('');
-  const [finYear, setFinYear] = useState(defaultFinYear());
-  const [schoolCode, setSchoolCode] = useState('');
-  const [schoolType, setSchoolType] = useState('');
-  const [transport, setTransport] = useState('');
-  const [town, setTown] = useState('');
-  const [zone, setZone] = useState('');
-  const [cluster, setCluster] = useState('');
-  const [contactPerson, setContactPerson] = useState('');
-  const [contactMobile, setContactMobile] = useState('');
-  const [address, setAddress] = useState('');
+  const [returnDate, setReturnDate] = useState(new Date().toISOString().slice(0, 10));
+  const [returnType, setReturnType] = useState('');
   const [remarks, setRemarks] = useState('');
+  const [evidencePhotos, setEvidencePhotos] = useState<string[]>([]);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
-  const isViewMode = existingReturn && existingReturn.status !== 'Draft';
+  const status = String(existing?.status || '');
+  const readOnly = !!existing && !EDITABLE_STATUSES.includes(status);
 
-  const applyCompletedDc = (order: any) => {
-    if (!order) return;
-    setCustomerName(order.school_name || '');
-    setSaleId(order.dc_code || order.linkedDcOrderId || '');
-    setDcOrderId(order.linkedDcOrderId || '');
-    setFinYear(order.year || defaultFinYear(order.createdAt));
-    setSchoolCode(order.school_code || '');
-    setSchoolType(order.school_type || '');
-    setTransport(order.transport_name || '');
-    setTown(order.location || order.city || '');
-    setZone(order.zone || '');
-    setCluster(order.cluster_code || '');
-    setContactPerson(order.contact_person || '');
-    setContactMobile(order.contact_mobile || '');
-    setAddress(order.address || '');
-    if (order.lrNo) setLrNumber(order.lrNo);
-    const rows = productsToRows(order);
-    setProductRows(rows);
-    setDcLineIds(rows.map((r) => r.id));
-    // Choose the product first; a DC with a single product selects it straight away.
-    const names = [...new Set(rows.map((r) => r.product).filter(Boolean))];
-    setReturnProduct(names.length === 1 ? names[0] : '');
-  };
-
-  const dcProductNames = [...new Set(productRows.filter((r) => dcLineIds.includes(r.id)).map((r) => r.product).filter(Boolean))];
-  const visibleRows = productRows.filter((r) => !dcLineIds.includes(r.id) || r.product === returnProduct);
-
-  const handleCompletedDcSelect = async (completedDcId: string) => {
-    setSelectedCompletedDcId(completedDcId);
-    const cached = completedDcs.find((o) => o._id === completedDcId);
-    if (cached) {
-      applyCompletedDc(cached);
-    } else {
-      setCustomerName('');
-      setSaleId('');
-      setDcOrderId('');
-      setProductRows([]);
-      setDcLineIds([]);
-      setReturnProduct('');
-    }
-
+  /** Load the DC's rows; prefill with the saved return's qty when editing. */
+  const loadDcSource = useCallback(async (id: string, ret?: any) => {
+    if (!id) return;
+    setDcLoading(true);
+    setDcError('');
     try {
-      const fullDc = await apiService.get(`/dc/${completedDcId}`);
-      const enriched = mapCompletedDcToOption(fullDc);
-      if (enriched) {
-        applyCompletedDc(enriched);
-        setCompletedDcs((prev) =>
-          prev.map((o) => (o._id === completedDcId ? enriched : o))
-        );
-      }
-    } catch {
-      // Keep cached list data if detail fetch fails
+      const excl = ret?._id ? `?excludeReturnId=${encodeURIComponent(ret._id)}` : '';
+      const data: any = await apiService.get(`/stock-returns/dc-source/${encodeURIComponent(id)}${excl}`);
+      const saved: any[] = Array.isArray(ret?.products) ? ret.products : [];
+      const byKey = new Map<string, any>();
+      const bySig = new Map<string, any>();
+      saved.forEach((p) => {
+        if (p.dcLineKey) byKey.set(String(p.dcLineKey), p);
+        bySig.set(lineSig(p), p);
+      });
+      const list: any[] = Array.isArray(data?.rows) ? data.rows : [];
+      setDcInfo(data);
+      setRows(
+        list.map((r: any) => {
+          const prev = byKey.get(String(r.dcLineKey)) || bySig.get(lineSig(r));
+          const q = Number(prev?.returnQty) || 0;
+          return {
+            dcLineKey: String(r.dcLineKey),
+            product: String(r.product || ''),
+            class: String(r.class || ''),
+            level: String(r.level || ''),
+            subject: String(r.subject || ''),
+            productCategory: String(r.productCategory || ''),
+            specs: String(r.specs || ''),
+            term: String(r.term || ''),
+            sentQty: Number(r.sentQty) || 0,
+            alreadyReturnedQty: Number(r.alreadyReturnedQty) || 0,
+            maxReturnQty: Math.max(0, Number(r.maxReturnQty) || 0),
+            returnText: q > 0 ? String(q) : '',
+            reason: String(prev?.reason || ''),
+            remarks: String(prev?.remarks || ''),
+          };
+        }),
+      );
+    } catch (e: any) {
+      setDcInfo(null);
+      setRows([]);
+      setDcError(errMsg(e, 'Could not load this DC'));
+    } finally {
+      setDcLoading(false);
     }
-  };
-
-  // Opened from a school's page: pick that school's latest completed DC.
-  const presetCode: string = String(route?.params?.schoolCode || '').trim();
-  useEffect(() => {
-    if (!presetCode || selectedCompletedDcId || route?.params?.returnId) return;
-    const match = completedDcs.find((o) => String(o.school_code || '').trim() === presetCode);
-    if (match) void handleCompletedDcSelect(match._id);
-  }, [presetCode, completedDcs]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const totalItemsReturned = productRows.filter((r) => parseInt(r.returnQty, 10) > 0).length;
-  const totalQuantity = productRows.reduce((s, r) => s + (parseInt(r.returnQty, 10) || 0), 0);
+  }, []);
 
   useEffect(() => {
+    let cancelled = false;
     (async () => {
-      if (!user?._id) return;
+      setLoading(true);
       try {
-        setLoading(true);
-        const [locRes, dcRes, prodRes] = await Promise.all([
-          apiService.get('/warehouse/locations').catch(() => []),
-          apiService.get('/dc/completed').catch(() => []),
-          apiService.get('/products/active').catch(() => apiService.get('/products').catch(() => [])),
-        ]);
-        const prodList = Array.isArray(prodRes) ? prodRes : prodRes?.data || [];
-        setAvailableProducts(
-          prodList.map((p: any) => p.productName || p.name || p.product).filter(Boolean)
-        );
-        const dcsRaw = Array.isArray(dcRes) ? dcRes : dcRes?.data || [];
-        setCompletedDcs(loadCompletedDcOptions(dcsRaw));
-        const locs = Array.isArray(locRes) ? locRes : [];
-        setWarehouseLocations(
-          locs.length > 0
-            ? locs.map((w: any) => (typeof w === 'string' ? w : w.name || w.location || String(w))).filter(Boolean)
-            : ['Main Warehouse', 'North Warehouse', 'South Warehouse', 'East Warehouse', 'West Warehouse']
-        );
         if (returnIdParam) {
-          const ret = await apiService.get(`/stock-returns/${returnIdParam}`);
-          setExistingReturn(ret);
-          setDisplayReturnId(ret.returnId || '');
-          setCustomerName(ret.customerName || '');
-          setSaleId(ret.saleId ? String(ret.saleId) : ret.dcOrderId ? String(ret.dcOrderId._id || ret.dcOrderId) : '');
-          setWarehouse(ret.warehouse || '');
-          setReturnDate(ret.returnDate ? new Date(ret.returnDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0]);
-          setReturnType(ret.returnType || '');
-          setExecutiveRemarks(ret.executiveRemarks || '');
-          setEvidencePhotos(Array.isArray(ret.evidencePhotos) ? ret.evidencePhotos : []);
-          setLrNumber(ret.lrNumber || '');
-          setLrDate(ret.lrDate ? new Date(ret.lrDate).toISOString().split('T')[0] : '');
-          setFinYear(ret.finYear || defaultFinYear());
-          setSchoolCode(ret.schoolCode || '');
-          setSchoolType(ret.schoolType || '');
-          setTransport(ret.transport || '');
-          setTown(ret.town || '');
-          setZone(ret.zone || '');
-          setCluster(ret.cluster || '');
-          setContactPerson(ret.contactPerson || '');
-          setContactMobile(ret.contactMobile || '');
-          setAddress(ret.address || '');
-          setRemarks(ret.remarks || '');
-          setDcOrderId(ret.dcOrderId ? String(ret.dcOrderId._id || ret.dcOrderId) : '');
-          if (ret.products && ret.products.length) {
-            setProductRows(
-              ret.products.map((p: any, i: number) => ({
-                id: `row-${i}-${p.product}`,
-                product: p.product || '',
-                class: String(p.class || ''),
-                level: String(p.level || ''),
-                subject: String(p.subject || ''),
-                productCategory: String(p.productCategory || ''),
-                specs: String(p.specs || ''),
-                soldQty: Number(p.soldQty) || 0,
-                returnQty: String(p.returnQty ?? ''),
-                unitPrice: String(p.unitPrice ?? ''),
-                reason: p.reason || '',
-                remarks: p.remarks || '',
-              }))
-            );
+          const ret: any = await apiService.get(`/stock-returns/${returnIdParam}`);
+          if (cancelled) return;
+          setExisting(ret);
+          setReturnDocId(String(ret?._id || returnIdParam));
+          setLrNumber(ret?.lrNumber || '');
+          setLrDate(toYmd(ret?.lrDate));
+          setReturnDate(toYmd(ret?.returnDate) || new Date().toISOString().slice(0, 10));
+          setReturnType(ret?.returnType || '');
+          setRemarks(ret?.remarks || ret?.executiveRemarks || '');
+          setEvidencePhotos(Array.isArray(ret?.evidencePhotos) ? ret.evidencePhotos : []);
+          const id = idOf(ret?.dcId);
+          setDcId(id);
+          if (EDITABLE_STATUSES.includes(String(ret?.status || '')) && id) {
+            await loadDcSource(id, ret);
           }
-        } else {
-          setDisplayReturnId(`RET-${Date.now()}`);
-          setWarehouse('Main Warehouse');
-          setFinYear(defaultFinYear());
+          return;
+        }
+        try {
+          const res: any = await apiService.get('/stock-returns/dc-sources');
+          const list: DcSource[] = (Array.isArray(res) ? res : res?.data || []).map((s: any) => ({ ...s, dcId: String(s.dcId) }));
+          if (cancelled) return;
+          setSources(list);
+          const match =
+            (presetDcId && list.find((s) => s.dcId === presetDcId)) ||
+            (presetOrderId && list.find((s) => String(s.dcOrderId || '') === presetOrderId)) ||
+            (presetSchoolCode && list.find((s) => String(s.schoolCode || '').toLowerCase() === presetSchoolCode.toLowerCase())) ||
+            null;
+          if (match) {
+            setDcId(match.dcId);
+            await loadDcSource(match.dcId);
+          } else {
+            if (presetSchoolCode) setSearch(presetSchoolCode);
+            setPickerOpen(true);
+          }
+        } catch (e: any) {
+          setSourcesError(errMsg(e, 'Could not load completed DCs'));
         }
       } catch (e: any) {
-        Alert.alert('Error', e.message || 'Failed to load data');
+        notify('Error', errMsg(e, 'Failed to load return'));
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
-  }, [user?._id, returnIdParam]);
+    return () => {
+      cancelled = true;
+    };
+  }, [returnIdParam, presetDcId, presetOrderId, presetSchoolCode, loadDcSource]);
 
-  const addProductRow = () => {
-    setProductRows((prev) => [
-      ...prev,
-      {
-        id: `product-${Date.now()}`,
-        product: '',
-        ...EMPTY_LINE_FIELDS,
-        soldQty: 0,
-        returnQty: '',
-        unitPrice: '',
-        reason: '',
-        remarks: '',
-      },
-    ]);
+  const filteredSources = useMemo(() => {
+    const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return sources;
+    return sources.filter((s) => {
+      const text = [s.schoolName, s.schoolCode, s.dcCode, s.zone, s.lrNo].filter(Boolean).join(' ').toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  }, [sources, search]);
+
+  const selectedSource = sources.find((s) => s.dcId === dcId);
+
+  const pickSource = async (s: DcSource) => {
+    setDcId(s.dcId);
+    setPickerOpen(false);
+    await loadDcSource(s.dcId);
   };
 
-  const removeProductRow = (id: string) => {
-    setProductRows((prev) => prev.filter((r) => r.id !== id));
+  const setRowQty = (key: string, text: string) => {
+    const digits = text.replace(/[^0-9]/g, '');
+    setRows((prev) =>
+      prev.map((r) => {
+        if (r.dcLineKey !== key) return r;
+        if (digits !== '' && Number(digits) > r.maxReturnQty) return { ...r, returnText: String(r.maxReturnQty) };
+        return { ...r, returnText: digits };
+      }),
+    );
   };
+
+  const patchRow = (key: string, patch: Partial<Row>) =>
+    setRows((prev) => prev.map((r) => (r.dcLineKey === key ? { ...r, ...patch } : r)));
+
+  const totalReturn = rows.reduce((s, r) => s + (Number(r.returnText) || 0), 0);
+  const totalSent = rows.reduce((s, r) => s + r.sentQty, 0);
 
   const addPhoto = async () => {
     try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission', 'We need photo access to add evidence.');
+      const { status: perm } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (perm !== 'granted') {
+        notify('Permission', 'We need photo access to add evidence.');
         return;
       }
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -588,8 +300,6 @@ export default function StockReturnAddScreen({ navigation, route }: any) {
       const filename = asset.fileName || uri.split('/').pop() || 'photo.jpg';
       const type = asset.mimeType || (asset as any).file?.type || 'image/jpeg';
       if (Platform.OS === 'web') {
-        // Browser uploads require a File/Blob; the React Native { uri, name, type }
-        // object only works on native devices.
         const webFile = (asset as any).file;
         const blob = webFile || (await fetch(uri).then((response) => response.blob()));
         formData.append('photo', blob as any, filename);
@@ -597,8 +307,7 @@ export default function StockReturnAddScreen({ navigation, route }: any) {
         formData.append('photo', { uri, name: filename, type } as any);
       }
       const token = await AsyncStorage.getItem('authToken');
-      const baseURL = getApiUrl();
-      const response = await fetch(`${baseURL}/stock-returns/upload-photo`, {
+      const response = await fetch(`${getApiUrl()}/stock-returns/upload-photo`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: formData,
@@ -611,164 +320,70 @@ export default function StockReturnAddScreen({ navigation, route }: any) {
       const url = data.photoUrl || data.url;
       if (url) setEvidencePhotos((prev) => [...prev, url]);
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to upload photo');
+      notify('Error', e?.message || 'Failed to upload photo');
     } finally {
       setUploadingPhoto(false);
     }
   };
 
-  const removePhoto = (index: number) => {
-    setEvidencePhotos((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const updateProductRow = (id: string, field: keyof ProductRow, value: string | number) => {
-    setProductRows((prev) =>
-      prev.map((r) => {
-        if (r.id !== id) return r;
-        const sold = field === 'soldQty' ? Number(value) : r.soldQty;
-        let returnQty = field === 'returnQty' ? String(value) : r.returnQty;
-        if (field === 'returnQty' && /^\d*$/.test(String(value))) {
-          const num = parseInt(String(value), 10);
-          if (!isNaN(num) && num > sold) return r;
-        }
-        return { ...r, [field]: value };
-      })
-    );
-  };
-
-  // A DC can contain products that are not part of this return.  Leave those
-  // rows at zero; only rows with a return quantity need a reason.
-  const returnedProductRows = productRows.filter(
-    (r) => parseInt(r.returnQty, 10) > 0
-  );
-  const hasInvalidReturnQuantity = productRows.some((r) => {
-    const rawQuantity = String(r.returnQty ?? '').trim();
-    if (!rawQuantity || rawQuantity === '0') return false;
-
-    const quantity = parseInt(rawQuantity, 10);
-    return !Number.isInteger(quantity) || quantity <= 0 || quantity > r.soldQty;
-  });
-  const productsValid =
-    returnedProductRows.length > 0 &&
-    !hasInvalidReturnQuantity &&
-    returnedProductRows.every((r) => (r.reason || '').trim() !== '');
-  // Web rule: photo evidence only for Damaged / Expired / Wrong Print; remarks are optional.
-  const evidenceRequired = PHOTO_REQUIRED_TYPES.includes(returnType);
-  const evidenceOk = !evidenceRequired || evidencePhotos.length > 0;
-  const canSubmit =
-    productsValid &&
-    evidenceOk &&
-    returnDate &&
-    returnType &&
-    customerName &&
-    selectedCompletedDcId &&
-    warehouse &&
-    lrNumber.trim() &&
-    finYear.trim();
-
-  const buildPayload = () => {
-    const products = productRows
-      .filter((r) => parseInt(r.returnQty, 10) > 0)
+  const save = async (target: 'Draft' | 'Submitted') => {
+    if (!dcId || !dcInfo) {
+      notify('Select a DC', 'Pick the completed DC this return is against.');
+      return;
+    }
+    const products = rows
+      .filter((r) => (Number(r.returnText) || 0) > 0)
       .map((r) => ({
-        product: r.product,
-        class: r.class,
-        level: r.level,
-        subject: r.subject,
-        productCategory: r.productCategory || undefined,
-        specs: r.specs || undefined,
-        soldQty: r.soldQty,
-        returnQty: parseInt(r.returnQty, 10) || 0,
-        unitPrice: parseFloat(r.unitPrice) || 0,
-        reason: r.reason.trim(),
-        remarks: r.remarks.trim(),
+        dcLineKey: r.dcLineKey,
+        returnQty: Number(r.returnText),
+        reason: r.reason || undefined,
+        remarks: r.remarks.trim() || undefined,
       }));
-    return {
-      returnId: existingReturn?.returnId || displayReturnId,
-      executiveName: user?.name || '',
-      returnDate,
-      returnType,
-      customerName,
-      warehouse: warehouse || undefined,
-      saleId: saleId || undefined,
-      dcOrderId: dcOrderId || saleId || undefined,
+    const over = rows.find((r) => (Number(r.returnText) || 0) > r.maxReturnQty);
+    if (over) {
+      notify('Invalid quantity', `Return Qty for ${over.product} cannot exceed ${over.maxReturnQty}.`);
+      return;
+    }
+    if (target === 'Submitted') {
+      if (products.length === 0) {
+        notify('Return Qty required', 'Enter a Return Qty on at least one row.');
+        return;
+      }
+      if (!lrNumber.trim()) {
+        notify('LR number required', 'Enter the LR number of the return shipment before submitting.');
+        return;
+      }
+    }
+    const body = {
+      dcId,
+      products,
       lrNumber: lrNumber.trim(),
       lrDate: lrDate || undefined,
-      finYear: finYear.trim(),
-      schoolCode,
-      schoolType,
-      transport,
-      town,
-      zone,
-      cluster,
-      contactPerson,
-      contactMobile,
-      address,
-      remarks,
-      executiveRemarks: executiveRemarks.trim() || undefined,
+      returnDate: returnDate || undefined,
+      returnType: returnType || undefined,
+      remarks: remarks.trim() || undefined,
       evidencePhotos,
-      products,
-      totalItems: products.length,
-      totalQuantity: products.reduce((s, p) => s + p.returnQty, 0),
+      status: target,
     };
-  };
-
-  const saveDraft = async () => {
-    const mobileError = phoneDigitsError(contactMobile, false);
-    if (mobileError) {
-      Alert.alert('Validation', mobileError);
-      return;
-    }
-    setSaving(true);
+    setBusy(target === 'Draft' ? 'draft' : 'submit');
     try {
-      const payload = { ...buildPayload(), status: 'Draft' };
-      if (payload.products.length === 0) {
-        payload.products = [{ product: '—', class: '', level: '', subject: '', productCategory: undefined, specs: undefined, soldQty: 0, returnQty: 0, unitPrice: 0, reason: 'Draft', remarks: '' }];
-        payload.totalItems = 0;
-        payload.totalQuantity = 0;
-      }
-      if (existingReturn?._id) {
-        await apiService.put(`/stock-returns/${existingReturn._id}`, payload);
-        Alert.alert('Saved', 'Draft updated.');
+      let saved: any;
+      if (returnDocId) {
+        saved = await apiService.put(`/stock-returns/${returnDocId}`, body);
       } else {
-        await apiService.post('/stock-returns/executive', payload);
-        Alert.alert('Saved', 'Draft saved.');
+        saved = await apiService.post('/stock-returns/executive', body);
+        const newId = saved?._id || saved?.data?._id || saved?.return?._id;
+        if (newId) setReturnDocId(String(newId));
       }
-      navigation.goBack();
-    } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to save draft');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const submitReturn = async () => {
-    if (!canSubmit) {
-      Alert.alert(
-        'Validation',
-        'Please complete all required fields: Customer, Sale/DC, Warehouse, Return Date & Type, LR No, Fin Year and at least one product with Return Qty and Reason. Damaged, Expired or Wrong Print returns also need photo evidence.'
-      );
-      return;
-    }
-    const mobileError = phoneDigitsError(contactMobile, false);
-    if (mobileError) {
-      Alert.alert('Validation', mobileError);
-      return;
-    }
-    setSaving(true);
-    try {
-      const payload = buildPayload();
-      if (existingReturn?._id) {
-        await apiService.put(`/stock-returns/${existingReturn._id}`, { ...payload, status: 'Submitted' });
-        Alert.alert('Submitted', 'Return request submitted.');
+      if (target === 'Submitted') {
+        notify('Submitted', 'Return submitted. The warehouse will record what arrives.', () => navigation.goBack());
       } else {
-        await apiService.post('/stock-returns/executive', { ...payload, status: 'Submitted' });
-        Alert.alert('Submitted', 'Return request submitted.');
+        notify('Saved', 'Draft saved.');
       }
-      navigation.goBack();
     } catch (e: any) {
-      Alert.alert('Error', e.message || 'Failed to submit');
+      notify('Error', errMsg(e, 'Failed to save the return'));
     } finally {
-      setSaving(false);
+      setBusy('');
     }
   };
 
@@ -776,719 +391,276 @@ export default function StockReturnAddScreen({ navigation, route }: any) {
     return <ScreenShell title="Stock Return" loading>{null}</ScreenShell>;
   }
 
-  if (isViewMode && existingReturn) {
-    const saleIdDisplay = getSaleIdFromReturn(existingReturn);
-    const totalQty = getTotalQty(existingReturn, productRows);
-    const executiveDisplay =
-      existingReturn.executiveName || user?.name || '—';
-    const statusDisplay = existingReturn.status || '—';
-
+  // ---------- Read-only view (anything past Draft / Sent Back) ----------
+  if (readOnly && existing) {
+    const label = existing.statusLabel || returnStatusLabel(status);
+    const list: any[] = Array.isArray(existing.products) ? existing.products : [];
+    const hasReceived = list.some((p) => p.receivedQty != null);
+    const dcNo = existing?.dcId && typeof existing.dcId === 'object' ? existing.dcId.dc_code : existing.saleId;
     return (
-      <ScreenShell title="View Stock Return" subtitle="Return details (read-only)" loading={false}>
+      <ScreenShell title="View Stock Return" subtitle="Read-only">
         <Card>
-          <CardTitle title={displayReturnId || '—'} subtitle={customerName || undefined} badge={statusDisplay} tone={toneFor(statusDisplay)} />
-          <InfoRow label="Sale ID" value={saleIdDisplay} />
-          <InfoRow label="Return Type" value={cell(returnType)} />
-          <InfoRow label="BDE" value={executiveDisplay} />
-          <InfoRow label="LR No" value={cell(existingReturn.lrNumber)} />
-          <InfoRow label="Fin Year" value={cell(existingReturn.finYear)} />
-          <InfoRow label="School Code" value={cell(existingReturn.schoolCode)} />
-          <InfoRow label="Transport" value={cell(existingReturn.transport)} />
-          <InfoRow label="Remarks" value={cell(existingReturn.remarks)} />
-          <InfoRow label="Return Date" value={returnDate ? formatDate(returnDate) : '—'} />
-          <InfoRow label="Total Qty" value={String(totalQty)} bold />
-          <InfoRow label="Created" value={formatDateTime(existingReturn.createdAt)} />
-          <InfoRow label="Updated" value={formatDateTime(existingReturn.updatedAt)} />
+          <CardTitle title={existing.returnId || `#${String(existing._id).slice(-6)}`} subtitle={existing.customerName || undefined} badge={label} />
+          <View style={[styles.statusBar, { backgroundColor: returnStatusColor(status) }]} />
+          <InfoRow label="Status" value={label} bold />
+          <InfoRow label="School Code" value={existing.schoolCode || '-'} />
+          <InfoRow label="DC No" value={dcNo || '-'} />
+          <InfoRow label="LR No" value={existing.lrNumber || '-'} />
+          <InfoRow label="LR Date" value={fmtDate(existing.lrDate)} />
+          <InfoRow label="Return Date" value={fmtDate(existing.returnDate)} />
+          {existing.returnType ? <InfoRow label="Return Type" value={existing.returnType} /> : null}
+          <InfoRow label="BDE" value={existing.executiveName || '-'} />
+          {existing.remarks ? <InfoRow label="Remarks" value={existing.remarks} /> : null}
         </Card>
-
-        <SectionTitle>Products</SectionTitle>
-        {productRows.length === 0 ? (
-          <EmptyState icon="📦" title="No products" />
-        ) : (
-          productRows.map((row) => (
-            <Card key={row.id}>
-              <CardTitle title={row.product || '—'} subtitle={row.class ? `Class ${row.class}` : undefined} />
-              <InfoRow label="Series" value={row.productCategory || '-'} />
-              <InfoRow label="Term / Level" value={row.level || '-'} />
-              <InfoRow label="Deliverables" value={row.subject || row.specs || '-'} />
-              <InfoRow label="Sold Qty" value={String(row.soldQty)} />
-              <InfoRow label="Return Qty" value={row.returnQty || '0'} bold />
-              <InfoRow label="Reason" value={row.reason || '—'} />
-              <InfoRow label="Remarks" value={row.remarks || '—'} />
+        <PageSection title={`Books (${list.length})`}>
+          {list.length === 0 ? <EmptyState icon="📦" title="No lines" /> : null}
+          {list.map((p, i) => (
+            <Card key={String(p._id || i)}>
+              <CardTitle title={p.product || '-'} subtitle={[p.class && `Class ${p.class}`, p.level, p.productCategory].filter(Boolean).join(' · ') || undefined} />
+              <InfoRow label="Sent Qty" value={String(p.sentQty ?? '-')} />
+              {p.returnQty != null ? <InfoRow label="Return Qty" value={String(p.returnQty)} bold /> : null}
+              {hasReceived && p.receivedQty != null ? <InfoRow label="Received Qty" value={String(p.receivedQty)} /> : null}
+              {p.reason ? <InfoRow label="Reason" value={p.reason} /> : null}
             </Card>
-          ))
-        )}
-
-        <SectionTitle>Evidence Photos</SectionTitle>
+          ))}
+        </PageSection>
         {evidencePhotos.length > 0 ? (
-          <FlatList
-            horizontal
-            data={evidencePhotos}
-            keyExtractor={(item, i) => `${item}-${i}`}
-            renderItem={({ item, index }) => (
-              <View style={styles.photoWrap}>
-                <Image
-                  source={{ uri: resolvePhotoUrl(item) }}
-                  style={viewStyles.evidencePhoto}
-                />
-                <Text style={viewStyles.photoCaption}>Evidence {index + 1}</Text>
-              </View>
-            )}
+          <PageSection title="Evidence Photos">
+            <ScrollView horizontal>
+              {evidencePhotos.map((u, i) => (
+                <Image key={`${u}-${i}`} source={{ uri: resolvePhotoUrl(u) }} style={styles.photoThumb} />
+              ))}
+            </ScrollView>
+          </PageSection>
+        ) : null}
+        <ActionRow>
+          <WebButton
+            title="Print Slip"
+            variant="outline"
+            onPress={() =>
+              printReturnSlip({
+                returnId: existing.returnId,
+                saleId: dcNo || '',
+                returnType: existing.returnType,
+                status: label,
+                executiveName: existing.executiveName,
+                customerName: existing.customerName,
+                schoolCode: existing.schoolCode,
+                returnDate: existing.returnDate,
+                lrNumber: existing.lrNumber,
+                transport: existing.transport,
+                products: list.map((p) => ({
+                  product: p.product,
+                  class: p.class,
+                  productCategory: p.productCategory,
+                  level: p.level,
+                  subject: p.subject,
+                  specs: p.specs,
+                  soldQty: p.sentQty,
+                  returnQty: p.returnQty,
+                  reason: p.reason,
+                  remarks: p.remarks,
+                })),
+              }).catch((e: any) => notify('Print', e?.message || 'Could not create the return slip'))
+            }
           />
-        ) : (
-          <View style={viewStyles.noPhotoBox}>
-            <Text style={viewStyles.noPhotoText}>No photos</Text>
-          </View>
-        )}
-
-        <View style={formStyles.actionsRow}>
-          <View style={{ flex: 1 }}>
-            <WebButton
-              title="Print Slip"
-              variant="outline"
-              onPress={() =>
-                printReturnSlip({
-                  ...existingReturn,
-                  returnId: displayReturnId || existingReturn.returnId,
-                  saleId: saleIdDisplay,
-                  products: productRows.map((r) => ({ ...r, returnQty: parseInt(r.returnQty, 10) || 0 })),
-                }).catch((e: any) => Alert.alert('Print', e?.message || 'Could not create the return slip'))
-              }
-            />
-          </View>
-          <View style={{ flex: 1 }}>
-            <WebButton title="Close" onPress={() => navigation.goBack()} />
-          </View>
-        </View>
+          <WebButton title="Close" onPress={() => navigation.goBack()} />
+        </ActionRow>
+        <View style={{ height: 24 }} />
       </ScreenShell>
     );
   }
 
+  // ---------- Create / edit form ----------
+  const editingLabel = existing ? existing.statusLabel || returnStatusLabel(status) : '';
   return (
     <ScreenShell
-      title={returnIdParam ? 'Edit Draft Return' : 'Add Stock Return'}
-      subtitle="Create a new stock return request"
-      loading={loading}
+      title={existing ? 'Edit Stock Return' : 'New Stock Return'}
+      subtitle="Return books from a completed DC"
     >
-      <ScrollView ref={scrollRef} style={styles.content} contentContainerStyle={styles.contentContainer}>
-
-        {/* Basic Return Information */}
-        <View style={formStyles.section}>
-          <Text style={styles.sectionTitle}>Basic Return Information</Text>
-          <InfoRow label="Return ID" value={displayReturnId || '—'} />
-          <InfoRow label="BDE" value={user?.name || '—'} />
-          <View style={{ height: 8 }} />
-
-          <ReadOnlyField label="Customer / Outlet *" value={customerName || '—'} />
-
-          <WebSelect
-            label="Sale ID / DC Order *"
-            value={selectedCompletedDcId}
-            onValueChange={handleCompletedDcSelect}
-            placeholder="Select Sale/DC Order"
-            items={completedDcs.map((o) => ({
-              label: `${o.dc_code || o._id} - ${o.school_name}`,
-              value: o._id,
-            }))}
-          />
-          {completedDcs.length === 0 ? (
-            <Text style={styles.hint}>No completed DC orders found for your account.</Text>
-          ) : null}
-
-          <WebSelect
-            label="Warehouse *"
-            value={warehouse}
-            onValueChange={setWarehouse}
-            placeholder="Select warehouse"
-            items={warehouseLocations.map((w) => ({ label: w, value: w }))}
-          />
-
-          <FutureCalendarField label="Return Date" value={returnDate} onChange={setReturnDate} />
-
-          <WebSelect
-            label="Return Type *"
-            value={returnType}
-            onValueChange={setReturnType}
-            placeholder="Select return type"
-            items={RETURN_TYPES.map((t) => ({ label: t, value: t }))}
-          />
-        </View>
-
-        {/* School & dispatch details */}
-        <View style={formStyles.section}>
-          <Text style={styles.sectionTitle}>School & dispatch details</Text>
-          <Text style={styles.hint}>School fields come from the selected DC. LR No from the delivery partner's lorry receipt is required.</Text>
-
-          <Text style={formStyles.label}>LR No *</Text>
-          <WebInput
-            style={styles.input}
-            value={lrNumber}
-            onChangeText={setLrNumber}
-            placeholder="Lorry receipt number from delivery partner"
-          />
-
-          <DateField label="LR Date" value={lrDate} onChange={setLrDate} required minDate={localTodayDate()} />
-
-          <Text style={formStyles.label}>Fin Year *</Text>
-          <WebInput
-            style={styles.input}
-            value={finYear}
-            onChangeText={setFinYear}
-            placeholder="e.g. 2025-26"
-          />
-
-          <Text style={formStyles.label}>School Code</Text>
-          <WebInput style={styles.input} value={schoolCode} onChangeText={setSchoolCode} placeholder="School code" />
-
-          <Text style={formStyles.label}>School Type</Text>
-          <WebInput style={styles.input} value={schoolType} onChangeText={setSchoolType} placeholder="School type" />
-
-          <Text style={formStyles.label}>Transport</Text>
-          <WebInput style={styles.input} value={transport} onChangeText={setTransport} placeholder="Transport name" />
-
-          <Text style={formStyles.label}>Town / Location</Text>
-          <WebInput style={styles.input} value={town} onChangeText={setTown} placeholder="Town or city" />
-
-          <Text style={formStyles.label}>Zone</Text>
-          <WebInput style={styles.input} value={zone} onChangeText={setZone} placeholder="Zone" />
-
-          <Text style={formStyles.label}>Cluster</Text>
-          <WebInput style={styles.input} value={cluster} onChangeText={setCluster} placeholder="Cluster code" />
-
-          <Text style={formStyles.label}>Contact Person</Text>
-          <WebInput style={styles.input} value={contactPerson} onChangeText={setContactPerson} placeholder="Contact person" />
-
-          <Text style={formStyles.label}>Contact Mobile</Text>
-          <WebInput style={styles.input} value={contactMobile} onChangeText={(text) => setContactMobile(sanitizePhoneDigits(text))} placeholder="10 to 15 digits" keyboardType="phone-pad" maxLength={15} />
-
-          <Text style={formStyles.label}>Address</Text>
-          <WebInput style={styles.input} value={address} onChangeText={setAddress} placeholder="Delivery address" />
-
-          <Text style={formStyles.label}>Remarks (warehouse list)</Text>
-          <WebInput
-            style={[styles.input, styles.textArea]}
-            value={remarks}
-            onChangeText={setRemarks}
-            placeholder="Short note shown in warehouse executive remarks column"
-            multiline
-            numberOfLines={3}
-          />
-        </View>
-
-        {/* Product Selection */}
-        <View style={formStyles.section}>
-          <View style={formStyles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>Product Selection</Text>
-            <TouchableOpacity style={formStyles.addProductBtn} onPress={addProductRow}>
-              <Text style={formStyles.addProductBtnText}>+ Add Product</Text>
-            </TouchableOpacity>
-          </View>
-
-          {dcProductNames.length > 0 ? (
-            <View>
-              <WebSelect
-                label="Product to return *"
-                value={returnProduct}
-                onValueChange={setReturnProduct}
-                placeholder="Select product (e.g. EEL, IIT)"
-                items={dcProductNames.map((n) => ({ label: n, value: n }))}
-              />
-              <Text style={styles.hint}>Only the classes, series and levels sent for this product are listed.</Text>
+      {existing ? (
+        <Card>
+          <CardTitle title={existing.returnId || `#${String(existing._id).slice(-6)}`} badge={editingLabel} />
+          {status === 'Sent Back' && existing.sentBackReason ? (
+            <View style={styles.sentBackBox}>
+              <Text style={styles.sentBackTitle}>Sent back to you</Text>
+              <Text style={styles.sentBackText}>{existing.sentBackReason}</Text>
             </View>
           ) : null}
+        </Card>
+      ) : null}
 
-          {visibleRows.length === 0 ? (
-            <Text style={styles.emptyText}>
-              {dcProductNames.length > 0 && !returnProduct
-                ? 'Select the product to return.'
-                : selectedCompletedDcId
-                  ? 'No products on this DC. Tap + Add Product to add a row.'
-                  : 'Select Sale/DC Order above to load products, or tap + Add Product.'}
-            </Text>
-          ) : (
-            visibleRows.map((row) => (
-              <View key={row.id} style={formStyles.productCard}>
-                <View style={formStyles.productCardHead}>
-                  <View style={{ flex: 1 }}>
-                    {row.product ? (
-                      <Text style={formStyles.productNameText} numberOfLines={2}>
-                        {row.product}
-                      </Text>
-                    ) : (
-                      <WebSelect
-                        label=""
-                        value={row.product}
-                        onValueChange={(v) => {
-                          updateProductRow(row.id, 'product', v);
-                          const dcOrder = completedDcs.find((o) => o._id === selectedCompletedDcId);
-                          const op = dcOrder?.products?.find(
-                            (p: any) => (p.product_name || p.product || '') === v,
-                          );
-                          if (op) {
-                            updateProductRow(row.id, 'soldQty', productQuantity(op));
-                            updateProductRow(row.id, 'unitPrice', String(productUnitPrice(op)));
-                            updateProductRow(row.id, 'class', String(op.class || ''));
-                            updateProductRow(row.id, 'level', String(op.level || ''));
-                            updateProductRow(row.id, 'subject', String(op.subject || ''));
-                            updateProductRow(row.id, 'productCategory', String(op.productCategory || ''));
-                            updateProductRow(row.id, 'specs', String(op.specs || ''));
-                          }
-                        }}
-                        placeholder="Select product"
-                        items={availableProducts.map((p) => ({ label: p, value: p }))}
-                      />
-                    )}
-                  </View>
-                  <TouchableOpacity onPress={() => removeProductRow(row.id)} style={formStyles.removeBtn} accessibilityLabel="Remove product">
-                    <Text style={formStyles.removeBtnText}>×</Text>
-                  </TouchableOpacity>
-                </View>
-                <InfoRow label="Class" value={row.class || '-'} />
-                <InfoRow label="Series" value={row.productCategory || '-'} />
-                <InfoRow label="Term / Level" value={row.level || '-'} />
-                <InfoRow label="Deliverables" value={row.subject || row.specs || '-'} />
-                <View style={formStyles.qtyRow}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={formStyles.label}>Sold Qty</Text>
-                    <WebInput
-                      style={[formStyles.tableInput, formStyles.readOnlyInput]}
-                      value={String(row.soldQty)}
-                      editable={false}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={formStyles.label}>Return Qty *</Text>
-                    <WebInput
-                      style={formStyles.tableInput}
-                      value={row.returnQty}
-                      onChangeText={(v) => /^\d*$/.test(v) && updateProductRow(row.id, 'returnQty', v)}
-                      keyboardType="numeric"
-                      placeholder="0"
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={formStyles.label}>Unit Price</Text>
-                    <WebInput
-                      style={formStyles.tableInput}
-                      value={row.unitPrice}
-                      onChangeText={(v) => /^\d*\.?\d*$/.test(v) && updateProductRow(row.id, 'unitPrice', v)}
-                      keyboardType="decimal-pad"
-                      placeholder=""
-                    />
-                  </View>
-                </View>
-                <WebSelect
-                  label="Reason *"
-                  value={row.reason}
-                  onValueChange={(v) => updateProductRow(row.id, 'reason', v)}
-                  placeholder="Select reason"
-                  items={RETURN_REASONS.map((r) => ({ label: r, value: r }))}
-                />
-                <Text style={formStyles.label}>Remarks</Text>
-                <WebInput
-                  style={[formStyles.tableInput, { marginBottom: 0 }]}
-                  value={row.remarks}
-                  onChangeText={(v) => updateProductRow(row.id, 'remarks', v)}
-                  placeholder="Optional remarks"
-                />
-              </View>
-            ))
-          )}
-        </View>
-
-        {/* Evidence & Remarks */}
-        <View style={formStyles.section}>
-          <Text style={styles.sectionTitle}>Evidence & Remarks</Text>
-          {evidenceRequired ? (
-            <Text style={styles.warningText}>Photo evidence is mandatory for Damaged, Expired or Wrong Print returns.</Text>
-          ) : null}
-          <Text style={formStyles.label}>{evidenceRequired ? 'Photo Upload *' : 'Photo Upload'}</Text>
-          <TouchableOpacity style={styles.photoButton} onPress={addPhoto} disabled={uploadingPhoto}>
-            {uploadingPhoto ? (
-              <ActivityIndicator color={colors.primary} />
+      <PageSection title="Completed DC">
+        {existing ? (
+          <Text style={styles.muted}>The DC cannot be changed on a saved return.</Text>
+        ) : sourcesError ? (
+          <Text style={styles.error}>{sourcesError}</Text>
+        ) : (
+          <>
+            {selectedSource && !pickerOpen ? (
+              <Card>
+                <CardTitle title={selectedSource.schoolName || '-'} subtitle={`${selectedSource.dcCode || ''}${selectedSource.schoolCode ? ` · ${selectedSource.schoolCode}` : ''}`} />
+                <ActionRow>
+                  <WebButton title="Change DC" variant="outline" onPress={() => setPickerOpen(true)} />
+                </ActionRow>
+              </Card>
             ) : (
-              <Text style={styles.photoButtonText}>+ Choose Photo</Text>
+              <>
+                <WebInput
+                  placeholder="Search by school name, school code or DC no…"
+                  value={search}
+                  onChangeText={setSearch}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                {sources.length === 0 ? (
+                  <EmptyState icon="🚚" title="No completed DCs" message="Returns can only be raised against a completed DC." />
+                ) : filteredSources.length === 0 ? (
+                  <Text style={styles.muted}>No DC matches your search.</Text>
+                ) : (
+                  filteredSources.slice(0, 50).map((s) => (
+                    <TouchableOpacity key={s.dcId} style={[styles.sourceRow, s.dcId === dcId && styles.sourceRowOn]} onPress={() => pickSource(s)}>
+                      <Text style={styles.sourceTitle}>{s.schoolName || '-'}</Text>
+                      <Text style={styles.sourceMeta}>
+                        {[s.dcCode, s.schoolCode, s.zone, s.completedAt ? `Completed ${fmtDate(s.completedAt)}` : '', s.totalSentQty != null ? `Sent ${s.totalSentQty}` : '']
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Text>
+                    </TouchableOpacity>
+                  ))
+                )}
+                {filteredSources.length > 50 ? <Text style={styles.muted}>Showing 50 — refine the search.</Text> : null}
+              </>
             )}
-          </TouchableOpacity>
-          {evidencePhotos.length > 0 && (
-            <FlatList
-              horizontal
-              data={evidencePhotos}
-              keyExtractor={(item, i) => i.toString()}
-              renderItem={({ item, index }) => (
-                <View style={styles.photoWrap}>
-                  <Image source={{ uri: resolvePhotoUrl(item) }} style={styles.photoThumb} />
-                  <TouchableOpacity style={styles.photoRemove} onPress={() => removePhoto(index)}>
-                    <Text style={styles.photoRemoveText}>×</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            />
-          )}
-          <Text style={formStyles.label}>BDE Remarks</Text>
-          <WebInput
-            style={[styles.input, styles.textArea]}
-            value={executiveRemarks}
-            onChangeText={setExecutiveRemarks}
-            placeholder="Enter remarks about the return"
-            multiline
-            numberOfLines={4}
-          />
-        </View>
-
-        {/* Summary */}
-        <View style={formStyles.section}>
-          <Text style={styles.sectionTitle}>Summary</Text>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Total Items Returned</Text>
-            <Text style={styles.summaryValue}>{totalItemsReturned}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Total Quantity</Text>
-            <Text style={styles.summaryValue}>{totalQuantity}</Text>
-          </View>
-        </View>
-
-        {/* Status & Tracking */}
-        <View style={formStyles.section}>
-          <Text style={styles.sectionTitle}>Status & Tracking</Text>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Current Status</Text>
-            <Text style={styles.summaryValue}>{existingReturn?.status || 'Draft'}</Text>
-          </View>
-          <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Next Action</Text>
-            <Text style={styles.summaryValue}>
-              {existingReturn
-                ? NEXT_ACTION_BY_STATUS[existingReturn.status] || '—'
-                : 'Submit Return Request'}
-            </Text>
-          </View>
-        </View>
-
-        {/* Actions */}
-        <View style={formStyles.actions}>
-          <View style={formStyles.actionsRow}>
-            <View style={formStyles.actionBtnHalf}>
-              <WebButton title="Cancel" variant="outline" onPress={() => navigation.goBack()} />
-            </View>
-            <View style={formStyles.actionBtnHalf}>
-              <WebButton title="Save as Draft" variant="outline" onPress={saveDraft} disabled={saving} loading={saving} />
-            </View>
-          </View>
-          <WebButton title="Submit Return Request" onPress={submitReturn} disabled={saving || !canSubmit} loading={saving} />
-        </View>
-        {!canSubmit && (
-          <Text style={[styles.hint, { marginBottom: 24 }]}>
-            Complete required fields including LR No and Fin Year before submitting.
-          </Text>
+          </>
         )}
-      </ScrollView>
+      </PageSection>
+
+      {dcLoading ? <ActivityIndicator color={colors.primary} style={{ marginVertical: 16 }} /> : null}
+      {dcError ? (
+        <Card>
+          <Text style={styles.error}>{dcError}</Text>
+        </Card>
+      ) : null}
+
+      {dcInfo && !dcLoading ? (
+        <>
+          <Card>
+            <CardTitle title={dcInfo.customerName || '-'} subtitle={dcInfo.dcCode || undefined} />
+            <InfoRow label="School Code" value={dcInfo.schoolCode || '-'} />
+            <InfoRow label="School Type" value={dcInfo.schoolType || '-'} />
+            <InfoRow label="Zone" value={dcInfo.zone || '-'} />
+            <InfoRow label="Town" value={dcInfo.town || '-'} />
+            <InfoRow label="Contact" value={[dcInfo.contactPerson, dcInfo.contactMobile].filter(Boolean).join(' · ') || '-'} />
+            <InfoRow label="Transport" value={dcInfo.transport || '-'} />
+            <InfoRow label="DC LR No" value={dcInfo.lrNo || '-'} />
+          </Card>
+
+          <PageSection title={`Books (${rows.length})`} description="Sent Qty comes from the DC. Enter how many of each are being returned.">
+            {rows.length === 0 ? <EmptyState icon="📦" title="No returnable lines on this DC" /> : null}
+            {rows.map((r) => (
+              <Card key={r.dcLineKey}>
+                <CardTitle
+                  title={r.product || '-'}
+                  subtitle={[r.class && `Class ${r.class}`, r.level || r.term, r.productCategory].filter(Boolean).join(' · ') || undefined}
+                />
+                {r.subject || r.specs ? <InfoRow label="Details" value={[r.subject, r.specs].filter(Boolean).join(' · ')} /> : null}
+                <InfoRow label="Sent Qty" value={String(r.sentQty)} />
+                <InfoRow label="Already returned" value={String(r.alreadyReturnedQty)} />
+                <InfoRow label="Max" value={String(r.maxReturnQty)} bold />
+                <WebLabel>{`Return Qty (0 – ${r.maxReturnQty})`}</WebLabel>
+                <WebInput
+                  value={r.returnText}
+                  onChangeText={(t) => setRowQty(r.dcLineKey, t)}
+                  keyboardType="number-pad"
+                  placeholder="0"
+                  editable={r.maxReturnQty > 0}
+                />
+                {(Number(r.returnText) || 0) > 0 ? (
+                  <WebSelect
+                    label="Reason (optional)"
+                    value={r.reason}
+                    onValueChange={(v) => patchRow(r.dcLineKey, { reason: v })}
+                    placeholder="Select reason"
+                    items={RETURN_REASONS.map((x) => ({ label: x, value: x }))}
+                  />
+                ) : null}
+              </Card>
+            ))}
+            <Card>
+              <InfoRow label="Total Sent" value={String(totalSent)} />
+              <InfoRow label="Total Return" value={String(totalReturn)} bold />
+            </Card>
+          </PageSection>
+
+          <PageSection title="Shipment">
+            <WebLabel>LR Number * (required to submit)</WebLabel>
+            <WebInput value={lrNumber} onChangeText={setLrNumber} placeholder="Lorry receipt number" autoCapitalize="characters" />
+            <WebLabel>LR Date</WebLabel>
+            <PickDateField placeholder="Select date" value={lrDate} onChange={setLrDate} />
+            <WebLabel>Return Date</WebLabel>
+            <PickDateField placeholder="Select date" value={returnDate} onChange={setReturnDate} />
+            <WebSelect
+              label="Return Type"
+              value={returnType}
+              onValueChange={setReturnType}
+              placeholder="Select (optional)"
+              items={RETURN_TYPES.map((x) => ({ label: x, value: x }))}
+            />
+            <WebLabel>Remarks</WebLabel>
+            <WebInput value={remarks} onChangeText={setRemarks} placeholder="Optional" multiline />
+          </PageSection>
+
+          <PageSection title="Evidence Photos" description="Optional">
+            <TouchableOpacity style={styles.photoButton} onPress={addPhoto} disabled={uploadingPhoto}>
+              {uploadingPhoto ? <ActivityIndicator color={colors.primary} /> : <Text style={styles.photoButtonText}>+ Choose Photo</Text>}
+            </TouchableOpacity>
+            {evidencePhotos.length > 0 ? (
+              <ScrollView horizontal>
+                {evidencePhotos.map((u, i) => (
+                  <View key={`${u}-${i}`} style={styles.photoWrap}>
+                    <Image source={{ uri: resolvePhotoUrl(u) }} style={styles.photoThumb} />
+                    <TouchableOpacity style={styles.photoRemove} onPress={() => setEvidencePhotos((prev) => prev.filter((_, j) => j !== i))}>
+                      <Text style={styles.photoRemoveText}>×</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </ScrollView>
+            ) : null}
+          </PageSection>
+
+          <ActionRow>
+            <WebButton title="Save Draft" variant="outline" onPress={() => save('Draft')} loading={busy === 'draft'} disabled={!!busy} />
+            <WebButton
+              title={status === 'Sent Back' ? 'Resubmit' : 'Submit'}
+              variant="success"
+              onPress={() => save('Submitted')}
+              loading={busy === 'submit'}
+              disabled={!!busy}
+            />
+          </ActionRow>
+        </>
+      ) : null}
+      <View style={{ height: 32 }} />
     </ScreenShell>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background },
-  loadingText: { marginTop: 12, ...typography.body.medium, color: colors.textSecondary },
-  header: { paddingHorizontal: 20, paddingTop: 50, paddingBottom: 16, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 },
-  headerContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  backButton: { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-  backIcon: { fontSize: 24, color: colors.textLight, fontWeight: 'bold' },
-  headerTitle: { ...typography.heading.h3, color: colors.textLight, flex: 1, textAlign: 'center' },
-  stepTabs: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.backgroundLight, borderBottomWidth: 1, borderBottomColor: colors.border },
-  stepTab: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 8, marginHorizontal: 4 },
-  stepTabActive: { backgroundColor: colors.primary, marginHorizontal: 4 },
-  stepTabText: { ...typography.body.medium, color: colors.textSecondary },
-  stepTabTextActive: { ...typography.body.medium, color: colors.textLight, fontWeight: '600' },
-  content: { flex: 1 },
-  contentContainer: { padding: 16, paddingBottom: 40 },
-  section: { marginBottom: 24 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary, marginBottom: 12 },
-  label: { ...typography.body.medium, color: colors.textPrimary, fontWeight: '600', marginBottom: 6 },
-  readOnlyLabel: { fontSize: 13, color: colors.textTertiary, marginBottom: 4 },
-  readOnlyValue: { ...typography.body.medium, color: colors.textPrimary, marginBottom: 12 },
-  hint: { fontSize: 13, color: colors.textTertiary, marginBottom: 12, lineHeight: 18 },
-  warningText: { fontSize: 13, color: '#B45309', marginBottom: 12 },
-  emptyText: { fontSize: 14, color: colors.textSecondary, textAlign: 'center', marginVertical: 16 },
-  input: {},
-  textArea: { minHeight: 100, textAlignVertical: 'top' },
-  pickerWrap: { backgroundColor: colors.backgroundLight, borderWidth: 1, borderColor: colors.border, borderRadius: 12, marginBottom: 12 },
-  picker: { height: 48 },
-  tableHeader: { flexDirection: 'row', paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: colors.border },
-  th: { ...typography.label.small, fontWeight: '600', color: colors.textPrimary },
-  tableRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border },
-  td: { ...typography.body.small, color: colors.textPrimary },
-  colProduct: { width: 80, paddingRight: 4 },
-  colQty: { width: 44, paddingRight: 4 },
-  colReason: { flex: 1, minWidth: 70 },
-  colRemarks: { flex: 1, minWidth: 60 },
-  inputSmall: { backgroundColor: colors.backgroundLight, borderWidth: 1, borderColor: colors.border, borderRadius: 6, padding: 6, fontSize: 12, color: colors.textPrimary },
+  statusBar: { height: 3, borderRadius: 2, marginVertical: 6 },
+  muted: { fontSize: 13, color: colors.textSecondary, marginVertical: 6 },
+  error: { fontSize: 14, color: colors.error, fontWeight: '600' },
+  sentBackBox: { backgroundColor: '#FFF7ED', borderColor: '#FDBA74', borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 },
+  sentBackTitle: { fontSize: 13, fontWeight: '700', color: '#C2410C', marginBottom: 2 },
+  sentBackText: { fontSize: 14, color: '#7C2D12' },
+  sourceRow: { borderWidth: 1, borderColor: '#DCE3EC', borderRadius: 10, padding: 12, marginTop: 8, backgroundColor: '#FFFFFF' },
+  sourceRowOn: { borderColor: colors.primary, backgroundColor: '#EFF6FF' },
+  sourceTitle: { fontSize: 15, fontWeight: '700', color: colors.textPrimary },
+  sourceMeta: { fontSize: 12, color: colors.textSecondary, marginTop: 2 },
   photoButton: { backgroundColor: colors.backgroundLight, borderWidth: 1, borderStyle: 'dashed', borderColor: '#DCE3EC', borderRadius: 10, padding: 14, alignItems: 'center', marginBottom: 12 },
   photoButtonText: { fontSize: 15, fontWeight: '600', color: colors.primary },
   photoWrap: { marginRight: 12, position: 'relative' },
-  photoThumb: { width: 80, height: 80, borderRadius: 10 },
+  photoThumb: { width: 80, height: 80, borderRadius: 10, marginRight: 8 },
   photoRemove: { position: 'absolute', top: 4, right: 4, backgroundColor: colors.error, width: 24, height: 24, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  photoRemoveText: { color: '#fff', fontSize: 16, fontWeight: 'bold' },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
-  summaryLabel: { fontSize: 14, color: colors.textSecondary },
-  summaryValue: { fontSize: 14, color: colors.textPrimary, fontWeight: '600' },
-  actions: { flexDirection: 'row', gap: 12, marginTop: 20 },
-  btn: { flex: 1, padding: 14, borderRadius: 12, alignItems: 'center', minWidth: 90 },
-  btnDraft: { backgroundColor: colors.backgroundLight, borderWidth: 1, borderColor: colors.border },
-  btnSubmit: { backgroundColor: colors.primary },
-  btnDraftText: { ...typography.body.medium, color: colors.textPrimary, fontWeight: '600' },
-  btnSubmitText: { ...typography.body.medium, color: colors.textLight, fontWeight: '600' },
-  nextButton: { backgroundColor: colors.primary, padding: 16, borderRadius: 12, alignItems: 'center', marginTop: 8 },
-  nextButtonText: { ...typography.body.medium, color: colors.textLight, fontWeight: '600' },
-  backStepButton: { padding: 12, alignItems: 'center', marginTop: 8 },
-  backStepText: { ...typography.body.small, color: colors.primary },
-});
-
-const formStyles = StyleSheet.create({
-  subtitle: {
-    ...typography.body.medium,
-    color: colors.textSecondary,
-    marginBottom: 16,
-  },
-  section: {
-    backgroundColor: colors.backgroundLight,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#EEF2F7',
-    padding: 16,
-    marginBottom: 12,
-  },
-  productCard: {
-    borderWidth: 1,
-    borderColor: '#EEF2F7',
-    borderRadius: 12,
-    padding: 12,
-    marginBottom: 12,
-    backgroundColor: colors.background,
-  },
-  productCardHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 4 },
-  qtyRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  label: { fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 6 },
-  emptyBox: {
-    backgroundColor: colors.backgroundLight,
-    borderRadius: 8,
-    padding: 16,
-    alignItems: 'center',
-  },
-  addProductBtn: {
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: colors.backgroundLight,
-  },
-  addProductBtnText: { fontSize: 13, color: colors.primary, fontWeight: '600' },
-  productRow: {
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  productFieldsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  removeBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.errorLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  removeBtnText: {
-    color: colors.error,
-    fontSize: 18,
-    fontWeight: 'bold',
-    lineHeight: 20,
-  },
-  productTable: {
-    minWidth: 860,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    overflow: 'hidden',
-    marginBottom: 4,
-  },
-  productTableHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.backgroundLight,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-  },
-  productTableRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-  },
-  productTableEmpty: {
-    padding: 20,
-    minWidth: 860,
-  },
-  productTh: {
-    ...typography.label.small,
-    fontWeight: '600',
-    color: colors.textPrimary,
-  },
-  productNameText: { fontSize: 15, fontWeight: '700', color: colors.textPrimary, paddingVertical: 6 },
-  colProductName: { width: 100, paddingRight: 8 },
-  colMetaCell: { width: 70, paddingRight: 8 },
-  colMetaWideCell: { width: 110, paddingRight: 8 },
-  metaText: { ...typography.body.small, color: colors.textPrimary },
-  colSoldQty: { width: 72, paddingRight: 8 },
-  colReturnQty: { width: 72, paddingRight: 8 },
-  colUnitPrice: { width: 80, paddingRight: 8 },
-  colReasonCell: { width: 130, paddingRight: 8 },
-  colRemarksCell: { width: 130, paddingRight: 8 },
-  colActionCell: { width: 44, alignItems: 'center' },
-  tableInput: {
-    backgroundColor: colors.backgroundLight,
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 14,
-    color: colors.textPrimary,
-    minHeight: 44,
-    marginBottom: 12,
-  },
-  readOnlyInput: {
-    backgroundColor: '#F8FAFC',
-  },
-  actions: { marginTop: 4, marginBottom: 8 },
-  actionsRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  actionBtnHalf: { flex: 1 },
-  actionBtnFull: {
-    width: '100%',
-    paddingVertical: 14,
-    paddingHorizontal: 12,
-  },
-  actionBtnText: {
-    ...typography.body.medium,
-    fontSize: 14,
-    color: colors.textPrimary,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  actionBtnTextPrimary: {
-    ...typography.body.medium,
-    fontSize: 14,
-    color: colors.textLight,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-});
-
-const viewStyles = StyleSheet.create({
-  subtitle: {
-    ...typography.body.medium,
-    color: colors.textSecondary,
-    marginBottom: 16,
-  },
-  grid: {
-    gap: 12,
-    marginBottom: 20,
-  },
-  fieldWrap: { marginBottom: 14 },
-  fieldLabel: { fontSize: 13, fontWeight: '600', color: colors.textSecondary, marginBottom: 6 },
-  fieldBox: {
-    backgroundColor: colors.backgroundLight,
-    borderWidth: 1,
-    borderColor: '#DCE3EC',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  fieldValue: {
-    ...typography.body.medium,
-    color: colors.textPrimary,
-  },
-  tableCard: {
-    backgroundColor: colors.backgroundLight,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    marginBottom: 20,
-  },
-  colProduct: { width: 72, paddingRight: 4 },
-  colQty: { width: 52, paddingRight: 4 },
-  colReason: { flex: 1, minWidth: 60 },
-  colRemarks: { flex: 1, minWidth: 56 },
-  colMeta: { width: 60, paddingRight: 4 },
-  colMetaWide: { width: 90, paddingRight: 4 },
-  printButton: { backgroundColor: colors.backgroundLight, borderWidth: 1, borderColor: colors.primary, marginBottom: 8 },
-  printButtonText: { ...typography.body.medium, color: colors.primary, fontWeight: '600' },
-  evidencePhoto: {
-    width: 100,
-    height: 100,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  photoCaption: {
-    ...typography.body.small,
-    color: colors.textSecondary,
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  noPhotoBox: {
-    backgroundColor: colors.backgroundLight,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    padding: 24,
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  noPhotoText: {
-    ...typography.body.medium,
-    color: colors.textSecondary,
-  },
-  closeButton: {
-    backgroundColor: colors.primary,
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 8,
-    marginBottom: 24,
-  },
-  closeButtonText: {
-    ...typography.body.medium,
-    color: colors.textLight,
-    fontWeight: '600',
-  },
-});
-
-const calendarStyles = StyleSheet.create({
-  field: { height: 48, borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: '#fff', paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  fieldText: { ...typography.body.medium, color: colors.textPrimary }, icon: { color: colors.primary, fontSize: 18 },
-  overlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: 20 }, modal: { backgroundColor: '#fff', borderRadius: 16, padding: 16 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }, monthTitle: { ...typography.heading.h3, color: colors.textPrimary }, nav: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 18, backgroundColor: '#eff6ff' }, navDisabled: { opacity: 0.35 }, navText: { fontSize: 28, color: colors.primary, lineHeight: 30 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' }, weekday: { width: '14.285%', textAlign: 'center', ...typography.label.small, color: colors.textSecondary, paddingBottom: 7 }, day: { width: '14.285%', aspectRatio: 1, alignItems: 'center', justifyContent: 'center', marginVertical: 1 }, dayText: { ...typography.body.medium, color: colors.textPrimary }, selectedDay: { backgroundColor: colors.primary, borderRadius: 18 }, selectedDayText: { color: '#fff', fontWeight: '700' },
-  closeButton: { alignItems: 'center', paddingTop: 14 }, closeText: { ...typography.body.medium, color: colors.primary, fontWeight: '600' },
+  photoRemoveText: { color: '#fff', fontSize: 16, fontWeight: '700' },
 });

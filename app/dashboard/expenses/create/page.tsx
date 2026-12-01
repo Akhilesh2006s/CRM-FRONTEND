@@ -16,6 +16,7 @@ import {
   type TravelPerKmRates,
 } from '@/lib/expenseTravelRates'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 
 type FieldErrors = Partial<Record<'receiptNumber' | 'remarks' | 'bill' | 'hotelName' | 'hotelAddress' | 'checkInDate' | 'checkOutDate' | 'approxKms', string>>
 
@@ -186,11 +187,15 @@ export default function CreateExpensePage() {
         expenseData.checkOutDate = form.checkOutDate
       }
 
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps()
+      if (gpsWarning) toast.warning(gpsWarning)
       if (billFile) {
         const formData = new FormData()
         Object.entries(expenseData).forEach(([key, value]) => {
           if (value !== undefined && value !== null) formData.append(key, String(value))
         })
+        formData.append('gps', JSON.stringify(gps))
         formData.append('bill', billFile)
         const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null
         const res = await fetch(apiUrl('/expenses/create'), {
@@ -207,7 +212,7 @@ export default function CreateExpensePage() {
         }
         await res.json()
       } else {
-        await apiRequest('/expenses/create', { method: 'POST', body: JSON.stringify(expenseData) })
+        await apiRequest('/expenses/create', { method: 'POST', body: JSON.stringify({ ...expenseData, gps }) })
       }
 
       toast.success('Expense created successfully')

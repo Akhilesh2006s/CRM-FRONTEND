@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Alert } from 'react-native';
+import { View, Text, StyleSheet, Alert, TouchableOpacity } from 'react-native';
 import { colors } from '../../theme/colors';
 import { typography } from '../../theme/typography';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
@@ -9,11 +9,19 @@ import { apiService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { ALL_PAYMENT_MODES, fmtDate, inr, paymentDetailsText, paymentRemarks, statusColors } from './paymentHelpers';
 
-type SchoolBalance = { schoolCode: string; schoolName: string; total: number; paid: number; balance: number };
+type SchoolBalance = {
+  schoolCode: string;
+  schoolName: string;
+  total: number;
+  paid: number;
+  balance: number;
+  /** V1.2 §7: per academic year (current + previous). */
+  years?: Array<{ year: string; billed: number; paid: number; balance: number }>;
+};
 
 const STATUS_ITEMS = ['Pending', 'Approved', 'Hold', 'Rejected'].map((s) => ({ label: s, value: s }));
 
-export default function PaymentDoneScreen() {
+export default function PaymentDoneScreen({ navigation }: any) {
   const { user } = useAuth();
   const [payments, setPayments] = useState<any[]>([]);
   const [balances, setBalances] = useState<SchoolBalance[]>([]);
@@ -132,7 +140,7 @@ export default function PaymentDoneScreen() {
       </View>
 
       {filteredBalances.length > 0 && (
-        <PageSection title="School Balances" description="Order total, approved and still due per school.">
+        <PageSection title="School Balances" description="Order total, approved and still due per school. Tap School payments for every year.">
           <View style={styles.balHead}>
             <Text style={[styles.balTh, { flex: 2 }]}>School</Text>
             <Text style={styles.balTh}>Total</Text>
@@ -140,7 +148,8 @@ export default function PaymentDoneScreen() {
             <Text style={styles.balTh}>Balance</Text>
           </View>
           {filteredBalances.map((b) => (
-            <View key={b.schoolCode} style={styles.balRow}>
+            <React.Fragment key={b.schoolCode}>
+            <View style={styles.balRow}>
               <View style={{ flex: 2, paddingRight: 4 }}>
                 <Text style={styles.balSchool}>{b.schoolName || '-'}</Text>
                 <Text style={styles.balCode}>{b.schoolCode}</Text>
@@ -149,6 +158,15 @@ export default function PaymentDoneScreen() {
               <Text style={[styles.balTd, { color: colors.success }]}>{inr(b.paid)}</Text>
               <Text style={[styles.balTd, styles.bold, { color: b.balance > 0 ? colors.error : colors.success }]}>{inr(b.balance)}</Text>
             </View>
+            {(b.years || []).length > 0 ? (
+              <Text style={styles.balCode}>
+                {(b.years || []).map((y) => `${y.year}: ${inr(y.paid)} / ${inr(y.billed)}`).join('  ·  ')}
+              </Text>
+            ) : null}
+            <TouchableOpacity onPress={() => navigation?.navigate?.('SchoolPayments', { schoolCode: b.schoolCode })}>
+              <Text style={styles.balLink}>School payments</Text>
+            </TouchableOpacity>
+            </React.Fragment>
           ))}
         </PageSection>
       )}
@@ -198,6 +216,7 @@ const styles = StyleSheet.create({
   balTh: { flex: 1, fontSize: 13, fontWeight: '600', color: colors.textSecondary, textAlign: 'right' },
   balRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.borderLight },
   balSchool: { fontSize: 14, fontWeight: '600', color: colors.textPrimary },
+  balLink: { color: colors.primary, textDecorationLine: 'underline', fontSize: 12, marginBottom: 8 },
   balCode: { fontSize: 13, color: colors.textTertiary },
   balTd: { flex: 1, fontSize: 13, color: colors.textPrimary, textAlign: 'right' },
   bold: { fontWeight: '700' },

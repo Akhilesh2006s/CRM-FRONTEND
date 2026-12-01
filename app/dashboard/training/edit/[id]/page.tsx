@@ -1,5 +1,6 @@
 'use client'
 
+import { openFeedbackFile } from '@/lib/feedbackFile'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import { Card } from '@/components/ui/card'
@@ -324,11 +325,13 @@ export default function EditTrainingPage() {
                     {uploadingFeedback ? 'Uploading...' : feedbackPdfUrl ? 'Replace PDF' : 'Upload PDF'}
                   </Button>
                   {feedbackPdfUrl && (
-                    <Button type="button" variant="ghost" asChild>
-                      <a href={resolveUploadUrl(feedbackPdfUrl)} target="_blank" rel="noopener noreferrer">
-                        <Eye className="h-4 w-4 mr-2" />
-                        View feedback
-                      </a>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => openFeedbackFile({ kind: 'training', id: trainingId }).catch((e: any) => toast.error(e?.message || 'Could not open the feedback form'))}
+                    >
+                      <Eye className="h-4 w-4 mr-2" />
+                      View feedback
                     </Button>
                   )}
                 </div>

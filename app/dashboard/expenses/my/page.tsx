@@ -25,8 +25,9 @@ import {
 import { ExpenseBillButton } from '@/components/expenses/ExpenseBillViewer'
 import { ExpenseDateFilterBar } from '@/components/expenses/ExpenseDateFilterBar'
 import { EMPTY_EXPENSE_FILTER, expenseYears, filterExpenses } from '@/lib/expenseDateFilter'
+import { ExpenseCycleInfo, roadKmText, type ExpenseCycleFields } from '@/components/expenses/ExpenseCycleInfo'
 
-type Expense = ApprovalExpense & {
+type Expense = ApprovalExpense & ExpenseCycleFields & {
   _id: string
   title: string
   amount: number
@@ -98,6 +99,7 @@ function ExpenseView({ expense, onClose }: { expense: Expense | null; onClose: (
               <DetailRow label="Check-in" value={expense.checkInDate ? formatDate(expense.checkInDate) : undefined} />
               <DetailRow label="Check-out" value={expense.checkOutDate ? formatDate(expense.checkOutDate) : undefined} />
               <DetailRow label="Bill Number" value={expense.receiptNumber} />
+              <DetailRow label="Cycle" value={expense.cycleKey ? <ExpenseCycleInfo expense={expense} /> : undefined} />
               <DetailRow label="Remarks" value={expense.employeeRemarks} />
             </div>
             <section>
@@ -155,7 +157,7 @@ function MyExpensesList() {
   const inView = expenses.filter((e) => inMyExpenseView(e, view))
   const shown = filterExpenses(inView, df)
   const showReason = view === 'rejected'
-  const columns = showReason ? 8 : 7
+  const columns = showReason ? 9 : 8
 
   return (
     <div className="space-y-6">
@@ -194,6 +196,7 @@ function MyExpensesList() {
                 <TableHead className="font-semibold text-right">Amount</TableHead>
                 <TableHead className="font-semibold text-right">Approved Amount</TableHead>
                 <TableHead className="font-semibold">Approval Status</TableHead>
+                <TableHead className="font-semibold">Cycle</TableHead>
                 {showReason && <TableHead className="font-semibold">Rejection Remarks</TableHead>}
                 <TableHead className="font-semibold">View</TableHead>
               </TableRow>
@@ -223,6 +226,9 @@ function MyExpensesList() {
                       <span className={`px-2 py-1 rounded text-xs font-medium ${expenseStatusColor(expense.status)}`}>
                         {expenseStatusText(expense)}
                       </span>
+                    </TableCell>
+                    <TableCell>
+                      <ExpenseCycleInfo expense={expense} />
                     </TableCell>
                     {showReason && (
                       <TableCell className="max-w-[260px] whitespace-pre-wrap text-sm text-neutral-700">

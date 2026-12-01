@@ -1,73 +1,110 @@
-import React, { useState, useEffect } from 'react';
-import { View, Alert } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Alert, Linking, Text, TouchableOpacity } from 'react-native';
 import ScreenShell from '../../ui/ScreenShell';
-import { Card, CardTitle, InfoRow, ChipRow, EmptyState, toneFor } from '../../ui/Kit';
+import { Card, CardTitle, InfoRow, EmptyState } from '../../ui/Kit';
+import { WebInput } from '../../ui/WebPrimitives';
 import { apiService } from '../../services/api';
+import { colors } from '../../theme/colors';
 
-export default function TrainingTrainerMyScreen({ navigation }: any) {
-  const [trainings, setTrainings] = useState<any[]>([]);
-  const [services, setServices] = useState<any[]>([]);
+type School = {
+  dcOrderId: string;
+  schoolCode: string;
+  schoolName: string;
+  schoolPhone: string;
+  contactPerson: string;
+  contactMobile: string;
+  alternateContactPerson?: string;
+  alternateContactMobile?: string;
+  address?: string;
+  area?: string;
+  city?: string;
+  zone?: string;
+  leadLocation?: { latitude: number; longitude: number; address?: string } | null;
+  bdeName?: string;
+};
+
+/**
+ * V1.2 §8.1-8.2 My Schools (same as web): the client schools of the BDEs assigned to this trainer,
+ * with the school phone, code, name, the location captured with the lead and the contact person.
+ * Check-in and the feedback form are on Attendance → Field Day.
+ */
+export default function TrainingTrainerMyScreen() {
+  const [schools, setSchools] = useState<School[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [activeTab, setActiveTab] = useState<'training' | 'service'>('training');
+  const [q, setQ] = useState('');
 
-  useEffect(() => {
-    loadData();
-  }, [activeTab]);
-
-  const loadData = async () => {
+  const load = useCallback(async () => {
     try {
-      setLoading(true);
-      if (activeTab === 'training') {
-        const data = await apiService.get('/training/trainer/my');
-        setTrainings(Array.isArray(data) ? data : []);
-      } else {
-        const data = await apiService.get('/services/trainer/my');
-        setServices(Array.isArray(data) ? data : []);
-      }
-    } catch (error: any) {
-      Alert.alert('Error', error.message || 'Failed to load data');
+      const data = await apiService.get('/trainers/me/schools');
+      setSchools(Array.isArray(data) ? data : []);
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Failed to load your schools');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const onRefresh = () => {
-    setRefreshing(true);
-    loadData();
-  };
-
-  const items = activeTab === 'training' ? trainings : services;
-  const dateKey = activeTab === 'training' ? 'trainingDate' : 'serviceDate';
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    if (!t) return schools;
+    return schools.filter((s) => [s.schoolName, s.schoolCode, s.city, s.area, s.contactPerson].some((v) => String(v || '').toLowerCase().includes(t)));
+  }, [schools, q]);
 
   return (
-    <ScreenShell title="My Trainings & Services" loading={loading && !refreshing} refreshing={refreshing} onRefresh={onRefresh}>
-      <View style={{ marginTop: -12, marginBottom: 12 }}>
-        <ChipRow
-          items={[
-            { key: 'training', label: 'Trainings' },
-            { key: 'service', label: 'Services' },
-          ]}
-          value={activeTab}
-          onChange={(k) => setActiveTab(k as 'training' | 'service')}
+    <ScreenShell
+      title="My Schools"
+      subtitle="Client schools of the BDEs assigned to you. Check in and submit the feedback form (PDF) from Attendance → Field Day. One feedback form per day."
+      loading={loading && !refreshing}
+      refreshing={refreshing}
+      onRefresh={() => {
+        setRefreshing(true);
+        load();
+      }}
+    >
+      <WebInput placeholder="Search school, code, area or contact" value={q} onChangeText={setQ} />
+      {shown.length === 0 ? (
+        <EmptyState
+          icon="🏫"
+          title={schools.length === 0 ? 'No schools yet.' : 'No school matches the search.'}
+          message={schools.length === 0 ? 'Admin assigns BDEs to you; their client schools appear here.' : undefined}
         />
-      </View>
-      {items.length === 0 ? (
-        <EmptyState icon="🎓" title={`No ${activeTab === 'training' ? 'trainings' : 'services'} found`} />
       ) : (
-        items.map((item) => (
-          <Card key={item._id}>
-            <CardTitle title={item.schoolName || item.school_name || '-'} badge={item.status} tone={toneFor(item.status)} />
-            <InfoRow label="Subject" value={item.subject} />
+        shown.map((s) => (
+          <Card key={s.dcOrderId}>
+            <CardTitle title={s.schoolName} subtitle={s.schoolCode || undefined} />
+            <InfoRow label="School code" value={s.schoolCode || '—'} />
+            <InfoRow label="School phone" value={s.schoolPhone || '—'} phone={!!s.schoolPhone} />
+            <InfoRow label="Contact person" value={s.contactPerson || '—'} />
+            <InfoRow label="Contact mobile" value={s.contactMobile || undefined} phone />
+            {s.alternateContactPerson ? (
+              <InfoRow label="Other contact" value={`${s.alternateContactPerson}${s.alternateContactMobile ? ` · ${s.alternateContactMobile}` : ''}`} />
+            ) : null}
+            <InfoRow label="Address" value={[s.leadLocation?.address || s.address, s.area, s.city].filter(Boolean).join(', ') || '—'} />
             <InfoRow
-              label="Date"
+              label="Location (from the lead)"
               value={
-                item[dateKey]
-                  ? new Date(item[dateKey]).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
-                  : '-'
+                s.leadLocation ? (
+                  <TouchableOpacity
+                    onPress={() =>
+                      Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${s.leadLocation!.latitude},${s.leadLocation!.longitude}`)
+                    }
+                  >
+                    <Text style={{ color: colors.primaryDark, fontWeight: '600' }}>
+                      {s.leadLocation.latitude.toFixed(5)}, {s.leadLocation.longitude.toFixed(5)}
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  'Not captured'
+                )
               }
             />
+            <InfoRow label="Zone" value={s.zone || undefined} />
+            <InfoRow label="BDE" value={s.bdeName || undefined} />
           </Card>
         ))
       )}

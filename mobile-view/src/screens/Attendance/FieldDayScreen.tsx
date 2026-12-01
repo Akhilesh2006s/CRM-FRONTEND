@@ -12,7 +12,6 @@ import DayRouteCard from '../../components/DayRouteCard';
 import { colors } from '../../theme/colors';
 import { apiService } from '../../services/api';
 import { getCurrentLocation } from '../../services/location';
-import { takeLivePhoto } from '../../services/photo';
 
 type TimelineEntry = {
   kind: 'trip' | 'school';
@@ -49,6 +48,8 @@ type FieldDay = {
   openVisit: OpenVisit | null;
   permission: { _id: string; status: 'pending' | 'approved' | 'rejected'; reason: string; remarks?: string } | null;
   next: { startTrip: string | null; schoolEntry: string | null; checkout: string | null };
+  /** V1.2 §8.3: a trainer's one feedback form for today (the visit it closed). */
+  trainerFeedbackToday?: { schoolName: string; schoolCode?: string; feedbackSubmittedAt?: string; durationMinutes?: number } | null;
   summary: {
     distanceKm: number;
     /** Google Maps shortest road km (start point -> schools), by Bike and by Car; null without a Google key. */
@@ -64,7 +65,8 @@ type FieldDay = {
 
 const SUBJECTS = ['Abacus', 'Vedic Maths', 'EEL', 'IIT', 'Financial literacy', 'Brain bytes', 'Spelling bee', 'Skill pro', 'Maths lab', 'Codechamp'];
 const TERMS = ['Term 1', 'Term 2', 'Term 3'];
-const MAX_FORM_BYTES = 5 * 1024 * 1024;
+/** V1.2 §8.4: the trainer feedback form is a PDF only, up to 10 MB (server limit). */
+const MAX_PDF_BYTES = 10 * 1024 * 1024;
 
 const time = (v?: string | null) =>
   v ? new Date(v).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) : '—';
@@ -76,8 +78,8 @@ const apiError = (e: any, fallback: string) => e?.response?.data?.message || e?.
 
 /**
  * My Field Day: Start Day → check in at a school → update the school's work → check out → next school
- * ... → End Day. GPS runs all day, so distance comes from the tracked route. Trainers record the
- * Training / Service and upload the feedback form before checking out of each school.
+ * ... → End Day. GPS runs all day, so distance comes from the tracked route. Trainers do not check
+ * out: submitting the day's feedback form (PDF) closes the school visit (one feedback form per day).
  */
 export default function FieldDayScreen() {
   const { user } = useAuth();
@@ -160,17 +162,6 @@ export default function FieldDayScreen() {
       });
       setSchool(null);
       setQuery('');
-    });
-
-  const onCheckOut = () =>
-    run('exit', async () => {
-      if (!day?.openVisit) return;
-      const here = await getCurrentLocation();
-      await apiService.post(`/field-day/visits/${day.openVisit._id}/exit`, {
-        latitude: here.latitude,
-        longitude: here.longitude,
-        accuracy: here.accuracy,
-      });
     });
 
   const onForgotCheckOut = async (missedReason: string, exitTime: string) => {
@@ -276,16 +267,27 @@ export default function FieldDayScreen() {
               </Text>
             </View>
             {isTrainer ? <TrainerActivityForm visit={visit} onSaved={load} /> : null}
-            {/* BDEs check out with the visit form's Submit & Check Out; trainers after their activity. */}
+            {/* BDEs check out with the visit form's Submit & Check Out. Trainers do not check out:
+                submitting the feedback form closes the visit (V1.2 §8.3). */}
             {!isTrainer ? <SchoolVisitForm visitId={visit._id} schoolName={visit.schoolName} history={[]} onDone={load} /> : null}
-            <View style={styles.card}>
-              {isTrainer ? <WebButton title="Check Out of School" variant="destructive" onPress={onCheckOut} loading={busy === 'exit'} /> : null}
-              <TouchableOpacity onPress={() => setForgot((f) => !f)}>
-                <Text style={styles.link}>{forgot ? 'Cancel' : 'Forgot to check out? Enter the exit time'}</Text>
-              </TouchableOpacity>
-            </View>
-            {forgot ? <MissedExitCard title={visit.schoolName} startAt={visit.entryAt} onSubmit={onForgotCheckOut} /> : null}
+            {!isTrainer ? (
+              <View style={styles.card}>
+                <TouchableOpacity onPress={() => setForgot((f) => !f)}>
+                  <Text style={styles.link}>{forgot ? 'Cancel' : 'Forgot to check out? Enter the exit time'}</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+            {!isTrainer && forgot ? <MissedExitCard title={visit.schoolName} startAt={visit.entryAt} onSubmit={onForgotCheckOut} /> : null}
           </>
+        ) : isTrainer && day.trainerFeedbackToday ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Training Completed</Text>
+            <Text style={styles.muted}>
+              Today's feedback form was submitted for {day.trainerFeedbackToday.schoolName}
+              {day.trainerFeedbackToday.feedbackSubmittedAt ? ` at ${time(day.trainerFeedbackToday.feedbackSubmittedAt)}` : ''}. Only one feedback
+              form is allowed per day.
+            </Text>
+          </View>
         ) : (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Check in at a school</Text>
@@ -386,31 +388,26 @@ function TrainerActivityForm({ visit, onSaved }: { visit: OpenVisit; onSaved: ()
     if (a.trainingLevel) setLevel(a.trainingLevel);
   };
 
-  const photoForm = async () => {
-    try {
-      const photo = await takeLivePhoto();
-      if (photo) setForm({ data: photo, name: 'feedback-form.jpg' });
-    } catch (e: any) {
-      Alert.alert('Camera', e?.message || 'Could not open the camera');
-    }
-  };
-
   const fileForm = async () => {
     try {
-      const result = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/jpeg', 'image/png'], copyToCacheDirectory: true });
+      const result = await DocumentPicker.getDocumentAsync({ type: ['application/pdf'], copyToCacheDirectory: true });
       if (result.canceled || !result.assets?.[0]) return;
       const file = result.assets[0];
-      if (file.size && file.size > MAX_FORM_BYTES) throw new Error('The file is larger than 5 MB. Take a photo of the form instead.');
+      const isPdf = String(file.mimeType || '').toLowerCase() === 'application/pdf' || String(file.name || '').toLowerCase().endsWith('.pdf');
+      if (!isPdf) throw new Error('Only PDF files are accepted.');
+      if (file.size && file.size > MAX_PDF_BYTES) throw new Error('The PDF is larger than 10 MB.');
       const base64 = await readAsStringAsync(file.uri, { encoding: 'base64' });
-      const mime = file.mimeType || (file.name?.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
-      setForm({ data: `data:${mime};base64,${base64}`, name: file.name || 'feedback-form' });
+      // A real PDF starts with %PDF- ("JVBERi0" in base64); the server checks this too.
+      if (!base64.startsWith('JVBERi0')) throw new Error('Only PDF files are accepted.');
+      setForm({ data: `data:application/pdf;base64,${base64}`, name: file.name || 'feedback-form.pdf' });
     } catch (e: any) {
       Alert.alert('Feedback form', e?.message || 'Could not read the file');
     }
   };
 
   const save = async () => {
-    if (!form && !visit.hasFeedbackForm) return Alert.alert('Feedback form', 'Upload the completed feedback form.');
+    if (!subject) return Alert.alert('Feedback form', 'Choose the product / subject.');
+    if (!form) return Alert.alert('Feedback form', 'Upload the feedback form (PDF).');
     setSaving(true);
     try {
       await apiService.put(`/field-day/visits/${visit._id}/activity`, {
@@ -425,9 +422,9 @@ function TrainerActivityForm({ visit, onSaved }: { visit: OpenVisit; onSaved: ()
       });
       setForm(null);
       await onSaved();
-      Alert.alert('Saved', 'Details saved. You can check out of the school now.');
+      Alert.alert('Feedback submitted', 'Training Completed. The school visit is closed for today.');
     } catch (e: any) {
-      Alert.alert('Not saved', apiError(e, 'Could not save the details'));
+      Alert.alert('Not submitted', apiError(e, 'Could not submit the feedback form'));
     } finally {
       setSaving(false);
     }
@@ -436,8 +433,8 @@ function TrainerActivityForm({ visit, onSaved }: { visit: OpenVisit; onSaved: ()
   return (
     <View style={styles.card}>
       <View style={styles.rowBetween}>
-        <Text style={styles.cardTitle}>Training / Service details</Text>
-        {saved ? <Text style={styles.badge}>Saved ✓</Text> : <Text style={styles.required}>Required</Text>}
+        <Text style={styles.cardTitle}>Feedback form</Text>
+        {saved ? <Text style={styles.badge}>Submitted ✓</Text> : <Text style={styles.required}>Required</Text>}
       </View>
       <View style={styles.chips}>
         {(['Training', 'Service'] as const).map((t) => (
@@ -478,7 +475,7 @@ function TrainerActivityForm({ visit, onSaved }: { visit: OpenVisit; onSaved: ()
           </TouchableOpacity>
         ))}
       </View>
-      <WebLabel>Term *</WebLabel>
+      <WebLabel>Term</WebLabel>
       <View style={styles.wrapChips}>
         {TERMS.map((t) => (
           <TouchableOpacity key={t} style={[styles.smallChip, term === t && styles.chipOn]} onPress={() => setTerm(t)}>
@@ -490,25 +487,19 @@ function TrainerActivityForm({ visit, onSaved }: { visit: OpenVisit; onSaved: ()
         <>
           <WebLabel>Level</WebLabel>
           <WebInput placeholder="e.g. Level 2" value={level} onChangeText={setLevel} />
-          <WebLabel>Teachers / students attended *</WebLabel>
+          <WebLabel>Teachers / students attended</WebLabel>
           <WebInput placeholder="Number attended" keyboardType="number-pad" value={participants} onChangeText={setParticipants} />
         </>
       ) : null}
-      <WebLabel>{type === 'Training' ? 'What was covered *' : 'Service details *'}</WebLabel>
+      <WebLabel>Remarks (optional)</WebLabel>
       <WebInput placeholder={type === 'Training' ? 'Topics covered in the training' : 'Work done at the school'} value={remarks} onChangeText={setRemarks} multiline />
-      <WebLabel>Feedback form *</WebLabel>
+      <WebLabel>Feedback form (PDF) *</WebLabel>
       <Text style={styles.muted}>
-        {form ? `Selected: ${form.name}` : visit.hasFeedbackForm ? `Uploaded: ${visit.feedbackFormName || 'feedback form'}` : 'Not uploaded yet'}
+        {form ? `Selected: ${form.name}` : 'Not uploaded yet. Only PDF files are accepted.'}
       </Text>
-      <View style={styles.chips}>
-        <View style={{ flex: 1 }}>
-          <WebButton title="Take Photo" variant="outline" onPress={photoForm} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <WebButton title="Choose File" variant="outline" onPress={fileForm} />
-        </View>
-      </View>
-      <WebButton title="Save Details" onPress={save} loading={saving} />
+      <WebButton title="Choose PDF" variant="outline" onPress={fileForm} />
+      <Text style={styles.muted}>Submitting the feedback form closes this school visit. One feedback form per day.</Text>
+      <WebButton title="Submit Feedback" onPress={save} loading={saving} />
     </View>
   );
 }

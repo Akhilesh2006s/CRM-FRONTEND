@@ -5,6 +5,7 @@ import { Card, CardTitle, InfoRow, ActionRow, EmptyState, SectionTitle, toneFor 
 import { rk, matchesWords } from '../Reports/ReportKit';
 import { WebInput, WebButton, WebSelect } from '../../ui/WebPrimitives';
 import { apiService, getApiUrl } from '../../services/api';
+import { openFeedbackFile } from '../../lib/feedbackFile';
 
 import DateField from '../../ui/DateField';
 type Training = {
@@ -244,7 +245,13 @@ export default function TrainingListScreen({ navigation }: any) {
                 <InfoRow label="PO Image" value={docUrl ? 'Available' : '-'} />
 
                 <ActionRow>
-                  {docUrl ? <WebButton title="View" variant="outline" onPress={() => openPoImage(docUrl)} /> : null}
+                  {docUrl ? (
+                    <WebButton
+                      title="View"
+                      variant="outline"
+                      onPress={() => (t.feedbackPdfUrl ? openFeedbackFile({ kind: 'training', id: String(t._id) }) : openPoImage(docUrl))}
+                    />
+                  ) : null}
                   <WebButton title="Edit" variant="outline" onPress={() => navigation.navigate('TrainingEdit', { id: t._id })} />
                   {t.status === 'Scheduled' ? (
                     <WebButton title="Cancel" variant="destructive" onPress={() => cancelTraining(t._id)} />

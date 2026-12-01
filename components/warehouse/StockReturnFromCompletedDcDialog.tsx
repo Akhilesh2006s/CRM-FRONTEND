@@ -1,427 +1,223 @@
 'use client'
 
+/**
+ * V1.2 §9.1/9.2 — BDE stock return built from an existing DC.
+ * Sent Qty, school and book details come from the server (GET /stock-returns/dc-source/:dcId); the
+ * user only enters Return Qty per row + LR number. Used by the BDE returns page (create / edit a
+ * Draft or Sent Back return) and by Completed DC (Admin / BDE).
+ */
 import { useEffect, useMemo, useState } from 'react'
+import { apiRequest } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { apiRequest } from '@/lib/api'
-import { getCurrentUser } from '@/lib/auth'
 import { toast } from 'sonner'
-import { Loader2, Plus, Trash2 } from 'lucide-react'
-
-const SELECT_IN_DIALOG_CLASS = 'z-[200]'
-const MAIN_WAREHOUSE = 'Main Warehouse'
-const RETURN_TYPES = ['Damaged', 'Expired', 'Wrong Print', 'Excess', 'Wrong item', 'Replacement']
-const RETURN_REASONS = [
-  'Damaged',
-  'Expired',
-  'Wrong Print',
-  'Excess',
-  'Wrong item',
-  'Replacement',
-  'Customer request',
-  'Quality issue',
-  'Other',
-]
-
-function defaultFinYear(d = new Date()): string {
-  const y = d.getFullYear()
-  const m = d.getMonth()
-  // Apr–Mar financial year
-  if (m >= 3) return `${y}-${y + 1}`
-  return `${y - 1}-${y}`
-}
-
-function selectValueOrUndefined(value: string | undefined | null): string | undefined {
-  return value && value.trim() ? value : undefined
-}
 
 type CompletedDcRow = {
   _id: string
-  dcNo?: string
-  schoolName?: string
-  schoolCode?: string
-  schoolType?: string
-  zone?: string
-  executive?: string
-  transport?: string
-  lrNo?: string
-  lrDate?: string
   dcId?: string
-  isDcOrder?: boolean
-  remarks?: string
+  schoolName?: string
 }
 
-type ProductRow = {
-  id: string
+type DcSource = {
+  dcId: string
+  dcCode?: string
+  schoolName?: string
+  schoolCode?: string
+  zone?: string
+  completedAt?: string
+  totalSentQty?: number
+}
+
+type SourceRow = {
+  dcLineKey: string
   product: string
-  class: string
-  level: string
-  subject: string
-  soldQty: number
-  returnQty: number
-  unitPrice: number
-  reason: string
-  remarks: string
+  class?: string
+  level?: string
+  subject?: string
+  productCategory?: string
+  specs?: string
+  sentQty: number
+  alreadyReturnedQty: number
+  maxReturnQty: number
+}
+
+type SourceDetail = {
+  dcId: string
+  customerName?: string
+  schoolCode?: string
+  dcCode?: string
+  lrNo?: string
+  rows: SourceRow[]
 }
 
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  row: CompletedDcRow | null
+  /** Completed DC row (opens straight on that DC). */
+  row?: CompletedDcRow | null
+  /** Edit an existing Draft / Sent Back return. */
+  returnId?: string | null
   onSuccess?: () => void
 }
 
-export default function StockReturnFromCompletedDcDialog({
-  open,
-  onOpenChange,
-  row,
-  onSuccess,
-}: Props) {
-  const user = useMemo(() => getCurrentUser(), [])
+const today = () => new Date().toISOString().slice(0, 10)
+
+export default function StockReturnFromCompletedDcDialog({ open, onOpenChange, row, returnId, onSuccess }: Props) {
+  const [sources, setSources] = useState<DcSource[]>([])
+  const [search, setSearch] = useState('')
+  const [dcId, setDcId] = useState('')
+  const [detail, setDetail] = useState<SourceDetail | null>(null)
+  const [qty, setQty] = useState<Record<string, string>>({})
+  const [reason, setReason] = useState<Record<string, string>>({})
+  const [lrNumber, setLrNumber] = useState('')
+  const [lrDate, setLrDate] = useState('')
+  const [returnDate, setReturnDate] = useState(today())
+  const [remarks, setRemarks] = useState('')
+  const [sentBackReason, setSentBackReason] = useState('')
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [dcOrderId, setDcOrderId] = useState('')
-  const [saleId, setSaleId] = useState('')
-  const [customerName, setCustomerName] = useState('')
-  const [schoolCode, setSchoolCode] = useState('')
-  const [schoolType, setSchoolType] = useState('')
-  const [zone, setZone] = useState('')
-  const [town, setTown] = useState('')
-  const [address, setAddress] = useState('')
-  const [transport, setTransport] = useState('')
-  const [contactPerson, setContactPerson] = useState('')
-  const [contactMobile, setContactMobile] = useState('')
-  const [warehouse, setWarehouse] = useState(MAIN_WAREHOUSE)
-  const [returnDate, setReturnDate] = useState(() => new Date().toISOString().slice(0, 10))
-  const [returnType, setReturnType] = useState('')
-  const [lrNumber, setLrNumber] = useState('')
-  const [finYear, setFinYear] = useState(() => defaultFinYear())
-  const [returnRemarks, setReturnRemarks] = useState('')
-  const [productRows, setProductRows] = useState<ProductRow[]>([])
-  const [existingReturns, setExistingReturns] = useState<any[]>([])
 
-  const resetForm = () => {
-    setDcOrderId('')
-    setSaleId('')
-    setCustomerName('')
-    setSchoolCode('')
-    setSchoolType('')
-    setZone('')
-    setTown('')
-    setAddress('')
-    setTransport('')
-    setContactPerson('')
-    setContactMobile('')
-    setWarehouse(MAIN_WAREHOUSE)
-    setReturnDate(new Date().toISOString().slice(0, 10))
-    setReturnType('')
+  const reset = () => {
+    setSources([])
+    setSearch('')
+    setDcId('')
+    setDetail(null)
+    setQty({})
+    setReason({})
     setLrNumber('')
-    setFinYear(defaultFinYear())
-    setReturnRemarks('')
-    setProductRows([])
-    setExistingReturns([])
+    setLrDate('')
+    setReturnDate(today())
+    setRemarks('')
+    setSentBackReason('')
+  }
+
+  const loadDetail = async (id: string, excludeReturnId?: string | null) => {
+    setLoading(true)
+    try {
+      const qs = excludeReturnId ? `?excludeReturnId=${encodeURIComponent(excludeReturnId)}` : ''
+      const d = await apiRequest<SourceDetail>(`/stock-returns/dc-source/${id}${qs}`)
+      setDetail(d)
+      setDcId(id)
+      return d
+    } catch (e: any) {
+      toast.error(e?.message || 'Could not load the DC')
+      setDetail(null)
+      return null
+    } finally {
+      setLoading(false)
+    }
   }
 
   useEffect(() => {
-    if (!open || !row) {
-      resetForm()
+    if (!open) {
+      reset()
       return
     }
-
     let cancelled = false
-
-    const load = async () => {
-      setLoading(true)
-      try {
-        let resolvedDcOrderId = ''
-        let productsSource: any[] = []
-
-        if (row.dcId) {
-          const fullDc = await apiRequest<any>(`/dc/${row.dcId}`)
-          const orderRef = fullDc?.dcOrderId
-          resolvedDcOrderId =
-            typeof orderRef === 'object' && orderRef?._id
-              ? String(orderRef._id)
-              : orderRef
-                ? String(orderRef)
-                : ''
-
-          productsSource = Array.isArray(fullDc?.productDetails) ? fullDc.productDetails : []
-
-          setCustomerName(
-            (typeof orderRef === 'object' && orderRef?.school_name) ||
-              fullDc?.customerName ||
-              row.schoolName ||
-              ''
-          )
-          setSchoolCode(
-            (typeof orderRef === 'object' && (orderRef?.school_code || orderRef?.dc_code)) ||
-              row.schoolCode ||
-              ''
-          )
-          setSchoolType(
-            (typeof orderRef === 'object' && orderRef?.school_type) || row.schoolType || ''
-          )
-          setZone((typeof orderRef === 'object' && orderRef?.zone) || row.zone || '')
-          setTown(
-            (typeof orderRef === 'object' &&
-              (orderRef?.location || orderRef?.city || orderRef?.area)) ||
-              ''
-          )
-          setAddress((typeof orderRef === 'object' && orderRef?.address) || '')
-          setTransport(fullDc?.transport || row.transport || '')
-          setContactPerson((typeof orderRef === 'object' && orderRef?.contact_person) || '')
-          setContactMobile(
-            (typeof orderRef === 'object' && orderRef?.contact_mobile) ||
-              fullDc?.customerPhone ||
-              ''
-          )
-          setLrNumber(fullDc?.lrNo || row.lrNo || '')
-          setSaleId(
-            (typeof orderRef === 'object' && orderRef?.dc_code) ||
-              row.dcNo ||
-              String(fullDc?._id || row._id)
-          )
-        } else if (row.isDcOrder) {
-          resolvedDcOrderId = String(row._id)
-        }
-
-        if (resolvedDcOrderId) {
-          try {
-            const order = await apiRequest<any>(`/dc-orders/${resolvedDcOrderId}`)
-            setCustomerName(order.school_name || row.schoolName || '')
-            setSchoolCode(order.school_code || order.dc_code || row.schoolCode || '')
-            setSchoolType(order.school_type || row.schoolType || '')
-            setZone(order.zone || row.zone || '')
-            setTown(order.location || order.city || order.area || '')
-            setAddress(order.address || '')
-            setTransport(order.transport_name || row.transport || '')
-            setContactPerson(order.contact_person || '')
-            setContactMobile(order.contact_mobile || '')
-            setSaleId(order.dc_code || order._id || row.dcNo || '')
-            if (Array.isArray(order.products) && order.products.length > 0 && productsSource.length === 0) {
-              productsSource = order.products.map((p: any) => ({
-                product: p.product_name,
-                productName: p.product_name,
-                class: p.class,
-                level: p.level,
-                subject: p.subject,
-                quantity: p.quantity,
-                strength: p.quantity,
-                unit_price: p.unit_price,
-              }))
+    const init = async () => {
+      if (returnId) {
+        try {
+          const ret = await apiRequest<any>(`/stock-returns/${returnId}`)
+          if (cancelled) return
+          const id = String(ret?.dcId?._id || ret?.dcId || '')
+          setLrNumber(ret?.lrNumber || '')
+          setLrDate(ret?.lrDate ? String(ret.lrDate).slice(0, 10) : '')
+          setReturnDate(ret?.returnDate ? String(ret.returnDate).slice(0, 10) : today())
+          setRemarks(ret?.remarks || '')
+          setSentBackReason(ret?.status === 'Sent Back' ? ret?.sentBackReason || '' : '')
+          const q: Record<string, string> = {}
+          const r: Record<string, string> = {}
+          for (const p of ret?.products || []) {
+            if (p.dcLineKey) {
+              q[p.dcLineKey] = String(p.returnQty ?? '')
+              r[p.dcLineKey] = p.reason || ''
             }
-          } catch {
-            // Keep values already set from DC
           }
-
-          try {
-            const list = await apiRequest<any[]>(
-              `/stock-returns/executive/list?dcOrderId=${encodeURIComponent(resolvedDcOrderId)}`
-            )
-            if (!cancelled) setExistingReturns(Array.isArray(list) ? list : [])
-          } catch {
-            if (!cancelled) setExistingReturns([])
-          }
+          setQty(q)
+          setReason(r)
+          if (id) await loadDetail(id, returnId)
+          else toast.error('This return has no DC reference; create a new return from the DC.')
+        } catch (e: any) {
+          toast.error(e?.message || 'Could not load the return')
         }
-
-        if (!cancelled) {
-          setDcOrderId(resolvedDcOrderId)
-          const mapped: ProductRow[] = (productsSource || []).map((p: any, idx: number) => ({
-            id: `product-${idx}-${Date.now()}`,
-            product: p.product || p.productName || p.product_name || '',
-            class: String(p.class || ''),
-            level: String(p.level || ''),
-            subject: String(p.subject || ''),
-            soldQty: Number(p.quantity || p.strength || p.deliverableQuantity || p.soldQty || 0),
-            returnQty: 0,
-            unitPrice: Number(p.unit_price || p.unitPrice || 0),
-            reason: '',
-            remarks: '',
-          }))
-          setProductRows(mapped)
-          if (mapped.length === 0) {
-            toast.info('No products found on this DC. Add a product line to continue.')
-          }
-        }
+        return
+      }
+      const fromRow = row?.dcId
+      if (fromRow) {
+        const d = await loadDetail(String(fromRow))
+        if (d?.lrNo && !cancelled) setLrNumber(d.lrNo)
+        return
+      }
+      try {
+        const list = await apiRequest<DcSource[]>(`/stock-returns/dc-sources`)
+        if (!cancelled) setSources(Array.isArray(list) ? list : [])
       } catch (e: any) {
-        toast.error(e?.message || 'Failed to load DC details for stock return')
-        onOpenChange(false)
-      } finally {
-        if (!cancelled) setLoading(false)
+        toast.error(e?.message || 'Could not load your completed DCs')
       }
     }
-
-    void load()
+    void init()
     return () => {
       cancelled = true
     }
-  }, [open, row, onOpenChange])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, returnId, row?.dcId])
 
-  const updateProductRow = (id: string, field: keyof ProductRow, value: string | number) => {
-    setProductRows((rows) =>
-      rows.map((rowItem) => {
-        if (rowItem.id !== id) return rowItem
-        const updated = { ...rowItem, [field]: value }
-        if (field === 'returnQty') {
-          const qty = Number(value) || 0
-          if (qty > updated.soldQty) {
-            toast.error('Return quantity cannot exceed sold quantity')
-            return rowItem
-          }
-          updated.returnQty = Math.max(0, qty)
-        }
-        return updated
-      })
-    )
+  const filteredSources = useMemo(() => {
+    const s = search.trim().toLowerCase()
+    if (!s) return sources.slice(0, 50)
+    return sources
+      .filter((x) => [x.schoolName, x.schoolCode, x.dcCode].some((v) => String(v || '').toLowerCase().includes(s)))
+      .slice(0, 50)
+  }, [sources, search])
+
+  const lines = detail?.rows || []
+  const totalReturn = lines.reduce((s, l) => s + (Number(qty[l.dcLineKey]) || 0), 0)
+
+  const buildPayload = (status: 'Draft' | 'Submitted') => ({
+    dcId,
+    status,
+    lrNumber: lrNumber.trim(),
+    lrDate: lrDate || undefined,
+    returnDate,
+    remarks: remarks.trim(),
+    products: lines
+      .filter((l) => Number(qty[l.dcLineKey]) > 0)
+      .map((l) => ({ dcLineKey: l.dcLineKey, returnQty: Number(qty[l.dcLineKey]), reason: reason[l.dcLineKey] || '' })),
+  })
+
+  const validate = (submit: boolean) => {
+    if (!dcId) return 'Select the DC this return is for.'
+    for (const l of lines) {
+      const raw = qty[l.dcLineKey]
+      if (raw === undefined || raw === '') continue
+      const n = Number(raw)
+      if (!Number.isInteger(n) || n < 0) return `Return quantity for ${l.product} must be a whole number, 0 or more.`
+      if (n > l.maxReturnQty) return `Return quantity for ${l.product} cannot exceed ${l.maxReturnQty} (sent ${l.sentQty}, already returned ${l.alreadyReturnedQty}).`
+    }
+    if (submit && totalReturn <= 0) return 'Enter a return quantity for at least one book.'
+    if (submit && !lrNumber.trim()) return 'LR number is required to submit the return.'
+    return null
   }
 
-  const addProductRow = () => {
-    setProductRows((rows) => [
-      ...rows,
-      {
-        id: `product-${Date.now()}`,
-        product: '',
-        class: '',
-        level: '',
-        subject: '',
-        soldQty: 0,
-        returnQty: 0,
-        unitPrice: 0,
-        reason: '',
-        remarks: '',
-      },
-    ])
-  }
-
-  const removeProductRow = (id: string) => {
-    setProductRows((rows) => rows.filter((r) => r.id !== id))
-  }
-
-  const validate = (): boolean => {
-    if (!dcOrderId) {
-      toast.error('DC Order is missing for this completed DC')
-      return false
+  const save = async (status: 'Draft' | 'Submitted') => {
+    const err = validate(status === 'Submitted')
+    if (err) {
+      toast.error(err)
+      return
     }
-    if (!customerName.trim()) {
-      toast.error('Customer / outlet name is required')
-      return false
-    }
-    if (!returnDate) {
-      toast.error('Return Date is required')
-      return false
-    }
-    if (!returnType) {
-      toast.error('Return Type is required')
-      return false
-    }
-    if (!warehouse.trim()) {
-      toast.error('Warehouse is required')
-      return false
-    }
-    if (!lrNumber.trim()) {
-      toast.error('LR No is required')
-      return false
-    }
-    if (!finYear.trim()) {
-      toast.error('Fin Year is required')
-      return false
-    }
-    if (productRows.length === 0) {
-      toast.error('Please add at least one product')
-      return false
-    }
-
-    // Only products with Return Qty > 0 are being returned; ignore 0 / empty.
-    const returningLines = productRows.filter((line) => Number(line.returnQty) > 0)
-    if (returningLines.length === 0) {
-      toast.error('Please enter a return quantity for at least one product.')
-      return false
-    }
-
-    for (const line of returningLines) {
-      if (!line.product.trim()) {
-        toast.error('Product name is required for returned products')
-        return false
-      }
-      if (!line.reason) {
-        toast.error(`Please provide a reason for ${line.product || 'the returned product'}`)
-        return false
-      }
-      if (line.returnQty > line.soldQty) {
-        toast.error('Return quantity cannot exceed sold quantity')
-        return false
-      }
-    }
-    return true
-  }
-
-  const handleSubmit = async () => {
-    if (!validate()) return
     setSaving(true)
     try {
-      const products = productRows
-        .filter((r) => Number(r.returnQty) > 0)
-        .map((r) => ({
-          product: r.product.trim(),
-          class: r.class,
-          level: r.level,
-          subject: r.subject,
-          soldQty: Number(r.soldQty) || 0,
-          returnQty: Number(r.returnQty) || 0,
-          unitPrice: Number(r.unitPrice) || 0,
-          reason: r.reason,
-          remarks: r.remarks,
-        }))
-      const totalQuantity = products.reduce((sum, p) => sum + (p.returnQty || 0), 0)
-
-      await apiRequest('/stock-returns/executive', {
-        method: 'POST',
-        body: JSON.stringify({
-          returnId: `RET-${user?._id || 'wh'}-${Date.now()}`,
-          executiveId: user?._id,
-          executiveName: user?.name || 'Warehouse',
-          customerName: customerName.trim(),
-          saleId,
-          dcOrderId,
-          warehouse,
-          returnDate,
-          returnType,
-          lrNumber: lrNumber.trim(),
-          finYear: finYear.trim(),
-          schoolType: schoolType.trim(),
-          schoolCode: schoolCode.trim(),
-          transport: transport.trim(),
-          town: town.trim(),
-          address: address.trim(),
-          zone: zone.trim(),
-          contactPerson: contactPerson.trim(),
-          contactMobile: contactMobile.trim(),
-          remarks: returnRemarks.trim(),
-          products,
-          totalItems: products.length,
-          totalQuantity,
-          status: 'Submitted',
-        }),
-      })
-
-      toast.success('Stock return submitted successfully')
+      const body = JSON.stringify(buildPayload(status))
+      if (returnId) await apiRequest(`/stock-returns/${returnId}`, { method: 'PUT', body })
+      else await apiRequest(`/stock-returns/executive`, { method: 'POST', body })
+      toast.success(status === 'Submitted' ? 'Return submitted to the warehouse' : 'Return saved as draft')
       onOpenChange(false)
       onSuccess?.()
     } catch (e: any) {
-      toast.error(e?.message || 'Failed to submit stock return')
+      toast.error(e?.message || 'Failed to save the return')
     } finally {
       setSaving(false)
     }
@@ -429,248 +225,143 @@ export default function StockReturnFromCompletedDcDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[920px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Stock Return</DialogTitle>
+          <DialogTitle>{returnId ? 'Edit Stock Return' : 'New Stock Return'}</DialogTitle>
           <DialogDescription>
-            Create a stock return for completed DC {row?.dcNo || row?.schoolName || ''}. Enter return
-            quantities, reasons, and submit.
+            Pick the DC, enter the Return Qty for each book and the LR number. Sent Qty comes from the DC and cannot be changed.
           </DialogDescription>
         </DialogHeader>
 
-        {loading ? (
-          <div className="flex items-center justify-center gap-2 py-16 text-neutral-600">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            Loading DC details…
-          </div>
-        ) : (
-          <div className="space-y-6 py-2">
-            <div className="space-y-4 border-b pb-4">
-              <h3 className="text-base font-semibold">Basic Return Information</h3>
-              <div className="grid md:grid-cols-2 gap-4">
-                <div>
-                  <Label>DC No</Label>
-                  <Input value={row?.dcNo || saleId || '-'} readOnly className="bg-neutral-50" />
-                </div>
-                <div>
-                  <Label>Created By</Label>
-                  <Input value={user?.name || '-'} readOnly className="bg-neutral-50" />
-                </div>
-                <div>
-                  <Label>Customer / Outlet *</Label>
-                  <Input
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Enter customer name"
-                  />
-                </div>
-                <div>
-                  <Label>Warehouse *</Label>
-                  <Select value={selectValueOrUndefined(warehouse)} onValueChange={setWarehouse}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select warehouse" />
-                    </SelectTrigger>
-                    <SelectContent className={SELECT_IN_DIALOG_CLASS}>
-                      <SelectItem value={MAIN_WAREHOUSE}>{MAIN_WAREHOUSE}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label>Return Date *</Label>
-                  <Input
-                    type="date"
-                    value={returnDate}
-                    onChange={(e) => setReturnDate(e.target.value)}
-                  />
-                </div>
-                <div>
-                  <Label>Return Type *</Label>
-                  <Select value={selectValueOrUndefined(returnType)} onValueChange={setReturnType}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select return type" />
-                    </SelectTrigger>
-                    <SelectContent className={SELECT_IN_DIALOG_CLASS}>
-                      {RETURN_TYPES.map((type) => (
-                        <SelectItem key={type} value={type}>
-                          {type}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label>LR No *</Label>
-                  <Input
-                    value={lrNumber}
-                    onChange={(e) => setLrNumber(e.target.value)}
-                    placeholder="Enter LR number"
-                  />
-                </div>
-                <div>
-                  <Label>Fin Year *</Label>
-                  <Input
-                    value={finYear}
-                    onChange={(e) => setFinYear(e.target.value)}
-                    placeholder="YYYY-YYYY"
-                  />
-                </div>
-                <div>
-                  <Label>School Code</Label>
-                  <Input value={schoolCode} onChange={(e) => setSchoolCode(e.target.value)} />
-                </div>
-                <div>
-                  <Label>Zone</Label>
-                  <Input value={zone} onChange={(e) => setZone(e.target.value)} />
-                </div>
-                <div className="md:col-span-2">
-                  <Label>Remarks</Label>
-                  <Textarea
-                    value={returnRemarks}
-                    onChange={(e) => setReturnRemarks(e.target.value)}
-                    placeholder="Optional remarks"
-                    rows={2}
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-base font-semibold">Return Products *</h3>
-                <Button type="button" size="sm" variant="outline" onClick={addProductRow}>
-                  <Plus className="h-4 w-4 mr-1" />
-                  Add Product
-                </Button>
-              </div>
-              <div className="overflow-x-auto border rounded-md">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Product</TableHead>
-                      <TableHead>Sold Qty</TableHead>
-                      <TableHead>Return Qty *</TableHead>
-                      <TableHead>Reason *</TableHead>
-                      <TableHead>Remarks</TableHead>
-                      <TableHead />
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {productRows.length === 0 ? (
-                      <TableRow>
-                        <TableCell colSpan={6} className="text-center text-neutral-500 py-6">
-                          No products. Click Add Product to create a return line.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      productRows.map((line) => (
-                        <TableRow key={line.id}>
-                          <TableCell className="min-w-[160px]">
-                            <Input
-                              value={line.product}
-                              onChange={(e) => updateProductRow(line.id, 'product', e.target.value)}
-                              placeholder="Product"
-                            />
-                          </TableCell>
-                          <TableCell className="w-[100px]">
-                            <Input
-                              type="number"
-                              min={0}
-                              value={line.soldQty}
-                              onChange={(e) =>
-                                updateProductRow(line.id, 'soldQty', Number(e.target.value || 0))
-                              }
-                            />
-                          </TableCell>
-                          <TableCell className="w-[110px]">
-                            <Input
-                              type="number"
-                              min={0}
-                              max={line.soldQty}
-                              value={line.returnQty}
-                              onChange={(e) =>
-                                updateProductRow(line.id, 'returnQty', Number(e.target.value || 0))
-                              }
-                            />
-                          </TableCell>
-                          <TableCell className="min-w-[150px]">
-                            <Select
-                              value={selectValueOrUndefined(line.reason)}
-                              onValueChange={(v) => updateProductRow(line.id, 'reason', v)}
-                            >
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select reason" />
-                              </SelectTrigger>
-                              <SelectContent className={SELECT_IN_DIALOG_CLASS}>
-                                {RETURN_REASONS.map((reason) => (
-                                  <SelectItem key={reason} value={reason}>
-                                    {reason}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </TableCell>
-                          <TableCell className="min-w-[140px]">
-                            <Input
-                              value={line.remarks}
-                              onChange={(e) => updateProductRow(line.id, 'remarks', e.target.value)}
-                              placeholder="Remarks"
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <Button
-                              type="button"
-                              size="icon"
-                              variant="ghost"
-                              onClick={() => removeProductRow(line.id)}
-                              aria-label="Remove product"
-                            >
-                              <Trash2 className="h-4 w-4 text-red-500" />
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </div>
-            </div>
-
-            {existingReturns.length > 0 && (
-              <div className="space-y-2 border-t pt-4">
-                <h3 className="text-base font-semibold">Existing returns for this DC</h3>
-                <ul className="text-sm text-neutral-700 space-y-1">
-                  {existingReturns.slice(0, 5).map((item) => (
-                    <li key={item._id}>
-                      {item.returnId || `#${item.returnNumber}`} — {item.status} —{' '}
-                      {item.returnDate
-                        ? new Date(item.returnDate).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
-                        : '-'}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+        {sentBackReason && (
+          <div className="rounded border border-orange-200 bg-orange-50 p-3 text-sm text-orange-800">
+            Sent back: {sentBackReason}
           </div>
         )}
 
-        <DialogFooter className="gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-            disabled={saving}
-          >
+        {!detail && !returnId && !row?.dcId && (
+          <div className="space-y-2">
+            <Label>Select DC</Label>
+            <Input placeholder="Search school name, school code or DC no." value={search} onChange={(e) => setSearch(e.target.value)} />
+            <div className="max-h-72 overflow-y-auto rounded border divide-y">
+              {filteredSources.length === 0 && <div className="p-3 text-sm text-neutral-500">No completed DCs found.</div>}
+              {filteredSources.map((s) => (
+                <button
+                  key={s.dcId}
+                  type="button"
+                  className="w-full text-left p-3 hover:bg-neutral-50"
+                  onClick={async () => {
+                    const d = await loadDetail(s.dcId)
+                    if (d?.lrNo) setLrNumber(d.lrNo)
+                  }}
+                >
+                  <div className="font-medium">{s.schoolName || '-'}</div>
+                  <div className="text-xs text-neutral-500">
+                    {s.schoolCode || '-'} | DC {s.dcCode || '-'} | Sent {s.totalSentQty ?? 0}
+                    {s.completedAt ? ` | Completed ${new Date(s.completedAt).toLocaleDateString('en-IN')}` : ''}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {loading && <div className="py-6 text-center text-sm text-neutral-500">Loading DC...</div>}
+
+        {detail && !loading && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded border bg-neutral-50 p-3 text-sm">
+              <div>
+                <div className="font-medium">{detail.customerName || '-'}</div>
+                <div className="text-neutral-500">
+                  {detail.schoolCode || '-'} | DC {detail.dcCode || '-'}
+                </div>
+              </div>
+              {!returnId && !row?.dcId && (
+                <Button variant="outline" size="sm" onClick={() => { setDetail(null); setDcId(''); setQty({}) }}>
+                  Change DC
+                </Button>
+              )}
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b text-left text-neutral-600">
+                    <th className="py-2 px-2">Book</th>
+                    <th className="py-2 px-2">Class / Level</th>
+                    <th className="py-2 px-2 text-right">Sent Qty</th>
+                    <th className="py-2 px-2 text-right">Already Returned</th>
+                    <th className="py-2 px-2 w-28">Return Qty</th>
+                    <th className="py-2 px-2">Reason (optional)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((l) => (
+                    <tr key={l.dcLineKey} className="border-b">
+                      <td className="py-2 px-2">
+                        <div className="font-medium">{l.product}</div>
+                        <div className="text-xs text-neutral-500">{[l.productCategory, l.subject, l.specs].filter(Boolean).join(' | ')}</div>
+                      </td>
+                      <td className="py-2 px-2">{[l.class, l.level].filter(Boolean).join(' / ') || '-'}</td>
+                      <td className="py-2 px-2 text-right">{l.sentQty}</td>
+                      <td className="py-2 px-2 text-right">{l.alreadyReturnedQty}</td>
+                      <td className="py-2 px-2">
+                        <Input
+                          type="number"
+                          min={0}
+                          max={l.maxReturnQty}
+                          step={1}
+                          value={qty[l.dcLineKey] ?? ''}
+                          disabled={l.maxReturnQty <= 0}
+                          onChange={(e) => setQty((p) => ({ ...p, [l.dcLineKey]: e.target.value }))}
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <Input value={reason[l.dcLineKey] ?? ''} onChange={(e) => setReason((p) => ({ ...p, [l.dcLineKey]: e.target.value }))} />
+                      </td>
+                    </tr>
+                  ))}
+                  {lines.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-4 text-center text-neutral-500">No books on this DC.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="text-right text-sm text-neutral-600">Total Return Qty: {totalReturn}</div>
+
+            <div className="grid gap-3 md:grid-cols-3">
+              <div>
+                <Label>LR Number *</Label>
+                <Input value={lrNumber} onChange={(e) => setLrNumber(e.target.value)} placeholder="Lorry receipt number" />
+              </div>
+              <div>
+                <Label>LR Date</Label>
+                <Input type="date" value={lrDate} onChange={(e) => setLrDate(e.target.value)} />
+              </div>
+              <div>
+                <Label>Return Date</Label>
+                <Input type="date" value={returnDate} onChange={(e) => setReturnDate(e.target.value)} />
+              </div>
+            </div>
+            <div>
+              <Label>Remarks</Label>
+              <Textarea value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={2} />
+            </div>
+          </div>
+        )}
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
             Cancel
           </Button>
-          <Button type="button" onClick={handleSubmit} disabled={loading || saving}>
-            {saving ? (
-              <>
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Submitting…
-              </>
-            ) : (
-              'Submit Return'
-            )}
+          <Button variant="outline" onClick={() => save('Draft')} disabled={saving || !detail}>
+            Save Draft
+          </Button>
+          <Button onClick={() => save('Submitted')} disabled={saving || !detail}>
+            {saving ? 'Saving...' : 'Submit'}
           </Button>
         </DialogFooter>
       </DialogContent>

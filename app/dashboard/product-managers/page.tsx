@@ -27,6 +27,7 @@ type Product = {
   _id: string
   name: string
   assignedTo: { _id: string; name: string } | null
+  owners?: Array<{ _id: string; name: string }>
 }
 type Overview = { managers: Manager[]; products: Product[] }
 
@@ -95,7 +96,7 @@ export default function AssignProductsPage() {
       <div>
         <h1 className="text-2xl font-semibold text-neutral-900">Assign products</h1>
         <p className="text-sm text-neutral-500">
-          Create the person under Users / Employees with the Product Manager role, then assign their products here. Each product stays with one Product Manager. Saving moves it off the previous manager.
+          Create the person under Users / Employees with the Product Manager role, then assign their products here. A product can have more than one Product Manager.
         </p>
       </div>
       <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search Product Manager" className="max-w-sm" />
@@ -131,13 +132,13 @@ export default function AssignProductsPage() {
           </DialogHeader>
           <div className="space-y-2">
             {(overview?.products || []).map((product) => {
-              const taken = product.assignedTo && product.assignedTo._id !== manager?._id
+              const others = (product.owners || (product.assignedTo ? [product.assignedTo] : [])).filter((o) => o._id !== manager?._id)
               return (
                 <label key={product._id} className="flex items-start gap-3 rounded-md border border-neutral-200 p-3 text-sm">
                   <Checkbox checked={selected.includes(product._id)} onCheckedChange={() => toggle(product._id)} />
                   <span>
                     <span className="font-medium">{product.name}</span>
-                    {taken ? <span className="block text-xs text-neutral-500">Currently with {product.assignedTo?.name}. Saving moves it here.</span> : null}
+                    {others.length ? <span className="block text-xs text-neutral-500">Also with {others.map((o) => o.name).join(', ')}.</span> : null}
                   </span>
                 </label>
               )

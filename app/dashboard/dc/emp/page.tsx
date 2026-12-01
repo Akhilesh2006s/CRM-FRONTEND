@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiRequest } from '@/lib/api'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -23,6 +23,7 @@ type EmpDC = {
   distribution_date: string
   expected_return_date?: string
   products?: Array<{ product: string; quantity: number }>
+  extra_boxes?: number
   status: string
 }
 type KitProduct = { product: string; quantity: string }
@@ -41,7 +42,8 @@ type SampleRequest = {
     specs?: string
   }>
   purpose: string
-  status: 'Pending' | 'Accepted' | 'Rejected'
+  extraBoxes?: number
+  status: 'Pending' | 'Accepting' | 'Accepted' | 'Rejected'
   createdAt: string
   transport_name?: string
   transport_location?: string
@@ -56,6 +58,8 @@ export default function EmployeeDCPage() {
   const [sampleRequests, setSampleRequests] = useState<SampleRequest[]>([])
   const [loadingSamples, setLoadingSamples] = useState(true)
   const [form, setForm] = useState({ employee_id: '', kit_type: 'Sales', distribution_date: '', expected_return_date: '' })
+  /** Retry key: re-sending the same kit returns the first one (no second stock deduction). */
+  const issueKeyRef = useRef(`kit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
   const [submitting, setSubmitting] = useState(false)
   const [kitProducts, setKitProducts] = useState<KitProduct[]>([{ product: '', quantity: '1' }])
   const [employees, setEmployees] = useState<EmployeeOption[]>([])
@@ -153,8 +157,9 @@ export default function EmployeeDCPage() {
     }
     setSubmitting(true)
     try {
-      await apiRequest(`/emp-dc/create`, { method: 'POST', body: JSON.stringify({ ...form, products }) })
-      toast.success('Employee kit created')
+      await apiRequest(`/emp-dc/create`, { method: 'POST', body: JSON.stringify({ ...form, products, issue_key: issueKeyRef.current }) })
+      issueKeyRef.current = `kit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      toast.success('Employee kit created — stock deducted')
       setForm({ employee_id: '', kit_type: 'Sales', distribution_date: '', expected_return_date: '' })
       setKitProducts([{ product: '', quantity: '1' }])
       load()
@@ -211,6 +216,7 @@ export default function EmployeeDCPage() {
                     <th className="py-2 px-3 text-left">School</th>
                     <th className="py-2 px-3 text-left">Employee</th>
                     <th className="py-2 px-3 text-left">Products</th>
+                    <th className="py-2 px-3">Extra boxes</th>
                     <th className="py-2 px-3 text-left">Delivery / Transport</th>
                     <th className="py-2 px-3 text-left">Purpose</th>
                     <th className="py-2 px-3">Date</th>
@@ -236,6 +242,7 @@ export default function EmployeeDCPage() {
                           ))}
                         </ul>
                       </td>
+                      <td className="py-2 px-3 text-center text-xs">{request.extraBoxes ?? 2}</td>
                       <td className="py-2 px-3 text-xs max-w-[200px]">
                         <div>{[request.area, request.city].filter(Boolean).join(', ') || '—'}</div>
                         <div className="text-neutral-500">
@@ -389,6 +396,7 @@ export default function EmployeeDCPage() {
                       <td className="py-2 px-3 text-center">{k.kit_type}</td>
                       <td className="py-2 px-3">
                         {k.products?.length ? k.products.map((p) => `${p.product} × ${p.quantity}`).join(', ') : '-'}
+                        <div className="text-xs text-neutral-500">Extra boxes: {k.extra_boxes ?? 2}</div>
                       </td>
                       <td className="py-2 px-3 text-center">{k.distribution_date ? new Date(k.distribution_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-'}</td>
                       <td className="py-2 px-3 text-center">{k.expected_return_date ? new Date(k.expected_return_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-'}</td>

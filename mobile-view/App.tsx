@@ -60,6 +60,11 @@ import ExecutiveManagerNewScreen from './src/screens/ExecutiveManagers/Executive
 import ExecutiveManagerDashboardScreen from './src/screens/ExecutiveManagers/ExecutiveManagerDashboardScreen';
 import HierarchyDashboardScreen from './src/screens/Hierarchy/HierarchyDashboardScreen';
 import HierarchyAssignScreen from './src/screens/Hierarchy/HierarchyAssignScreen';
+import MoveZoneScreen from './src/screens/Hierarchy/MoveZoneScreen';
+import MyZonesScreen from './src/screens/Hierarchy/MyZonesScreen';
+import MyTargetsScreen from './src/screens/Targets/MyTargetsScreen';
+import TeamTargetsScreen from './src/screens/Targets/TeamTargetsScreen';
+import SchoolTrainingsScreen from './src/screens/Training/SchoolTrainingsScreen';
 import ProductManagerScreen from './src/screens/ProductManager/ProductManagerScreen';
 import ProductManagerAssignScreen from './src/screens/ProductManager/ProductManagerAssignScreen';
 import ExecutiveManagerLeavesScreen from './src/screens/ExecutiveManagers/ExecutiveManagerLeavesScreen';
@@ -108,6 +113,7 @@ import ReturnsWarehouseExecutiveScreen from './src/screens/Returns/ReturnsWareho
 import StockReturnWarehouseVerifyScreen from './src/screens/Returns/StockReturnWarehouseVerifyScreen';
 import ReturnsWarehouseManagerScreen from './src/screens/Returns/ReturnsWarehouseManagerScreen';
 import StockReturnWarehouseManagerReviewScreen from './src/screens/Returns/StockReturnWarehouseManagerReviewScreen';
+import ReturnsAdminScreen from './src/screens/Returns/ReturnsAdminScreen';
 import SamplesRequestScreen from './src/screens/Samples/SamplesRequestScreen';
 import ExecutivesAssignAreasScreen from './src/screens/Executives/ExecutivesAssignAreasScreen';
 import PaymentAddScreen from './src/screens/Payments/PaymentAddScreen';
@@ -117,6 +123,7 @@ import PaymentApprovalPendingChequesScreen from './src/screens/Payments/PaymentA
 import PaymentApprovalPendingChequesDetailScreen from './src/screens/Payments/PaymentApprovalPendingChequesDetailScreen';
 import PaymentApprovedScreen from './src/screens/Payments/PaymentApprovedScreen';
 import PaymentDoneScreen from './src/screens/Payments/PaymentDoneScreen';
+import SchoolPaymentsScreen from './src/screens/Payments/SchoolPaymentsScreen';
 import PaymentHoldScreen from './src/screens/Payments/PaymentHoldScreen';
 import PaymentTransactionReportScreen from './src/screens/Payments/PaymentTransactionReportScreen';
 import ReportsLeadsScreen from './src/screens/Reports/ReportsLeadsScreen';
@@ -323,6 +330,11 @@ function AuthenticatedStack() {
         <Stack.Screen name="ExecutiveManagerDashboard" component={ExecutiveManagerDashboardScreen} />
         <Stack.Screen name="HierarchyDashboard" component={HierarchyDashboardScreen} />
         <Stack.Screen name="HierarchyAssign" component={HierarchyAssignScreen} />
+        <Stack.Screen name="MoveZone" component={MoveZoneScreen} />
+        <Stack.Screen name="MyZones" component={MyZonesScreen} />
+        <Stack.Screen name="MyTargets" component={MyTargetsScreen} />
+        <Stack.Screen name="TeamTargets" component={TeamTargetsScreen} />
+        <Stack.Screen name="SchoolTrainings" component={SchoolTrainingsScreen} />
         <Stack.Screen name="ProductManager" component={ProductManagerScreen} />
         <Stack.Screen name="ProductManagerAssign" component={ProductManagerAssignScreen} />
         <Stack.Screen name="ExecutiveManagerLeaves" component={ExecutiveManagerLeavesScreen} />
@@ -378,6 +390,7 @@ function AuthenticatedStack() {
         <Stack.Screen name="PaymentApprovalPendingChequesDetail" component={PaymentApprovalPendingChequesDetailScreen} />
         <Stack.Screen name="PaymentApproved" component={PaymentApprovedScreen} />
         <Stack.Screen name="PaymentDone" component={PaymentDoneScreen} />
+        <Stack.Screen name="SchoolPayments" component={SchoolPaymentsScreen} />
         <Stack.Screen name="PaymentHold" component={PaymentHoldScreen} />
         
         {/* Expenses */}
@@ -444,6 +457,7 @@ function AuthenticatedStack() {
         <Stack.Screen name="ReturnsWarehouseExecutive" component={ReturnsWarehouseExecutiveScreen} />
         <Stack.Screen name="StockReturnWarehouseVerify" component={StockReturnWarehouseVerifyScreen} />
         <Stack.Screen name="ReturnsWarehouseManager" component={ReturnsWarehouseManagerScreen} />
+        <Stack.Screen name="ReturnsAdmin" component={ReturnsAdminScreen} />
         <Stack.Screen name="StockReturnWarehouseManagerReview" component={StockReturnWarehouseManagerReviewScreen} />        
         {/* Clients (Executive Manager PO Edit) */}
         <Stack.Screen name="ClientsClosedSales" component={ClientsClosedSalesScreen} />

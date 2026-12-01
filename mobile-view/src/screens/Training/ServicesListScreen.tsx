@@ -5,6 +5,7 @@ import { Card, CardTitle, InfoRow, ActionRow, EmptyState, SectionTitle, toneFor 
 import { rk, matchesWords } from '../Reports/ReportKit';
 import { WebInput, WebButton, WebSelect } from '../../ui/WebPrimitives';
 import { apiService, getApiUrl } from '../../services/api';
+import { openFeedbackFile } from '../../lib/feedbackFile';
 
 import DateField from '../../ui/DateField';
 type Service = {
@@ -232,7 +233,13 @@ export default function ServicesListScreen({ navigation }: any) {
                 <InfoRow label="PO Image" value={docUrl ? 'Available' : '-'} />
 
                 <ActionRow>
-                  {docUrl ? <WebButton title="View" variant="outline" onPress={() => openPoImage(docUrl)} /> : null}
+                  {docUrl ? (
+                    <WebButton
+                      title="View"
+                      variant="outline"
+                      onPress={() => (s.feedbackPdfUrl ? openFeedbackFile({ kind: 'service', id: String(s._id) }) : openPoImage(docUrl))}
+                    />
+                  ) : null}
                   <WebButton title="Edit" variant="outline" onPress={() => navigation.navigate('ServiceEdit', { id: s._id })} />
                 </ActionRow>
               </Card>

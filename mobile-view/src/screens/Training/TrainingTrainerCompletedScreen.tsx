@@ -16,6 +16,7 @@ import { Card, CardTitle, InfoRow, ActionRow, EmptyState } from '../../ui/Kit';
 import { rk, matchesWords } from '../Reports/ReportKit';
 import { WebInput, WebButton, WebSelect } from '../../ui/WebPrimitives';
 import { apiService, getApiUrl } from '../../services/api';
+import { openFeedbackFile } from '../../lib/feedbackFile';
 import { useAuth } from '../../context/AuthContext';
 
 import DateField from '../../ui/DateField';
@@ -183,7 +184,7 @@ export default function TrainingTrainerCompletedScreen({ navigation }: any) {
   const uploadFeedback = async (id: string, type: 'training' | 'service') => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'],
+        type: ['application/pdf'],
         copyToCacheDirectory: true,
       });
       if (result.canceled || !result.assets?.[0]) return;
@@ -197,8 +198,8 @@ export default function TrainingTrainerCompletedScreen({ navigation }: any) {
         name.endsWith('.jpg') ||
         name.endsWith('.jpeg') ||
         name.endsWith('.png');
-      if (!isPdf && !isImage) {
-        Alert.alert('Error', 'Please upload a PDF or image (JPG/PNG)');
+      if (!isPdf) {
+        Alert.alert('Error', 'Only PDF files are accepted.');
         return;
       }
 
@@ -365,7 +366,7 @@ export default function TrainingTrainerCompletedScreen({ navigation }: any) {
                       onPress={() => uploadFeedback(item._id, activeTab)}
                     />
                   ) : (
-                    <WebButton title="View Uploaded File" variant="outline" onPress={() => viewFeedback(item.feedbackPdfUrl)} />
+                    <WebButton title="View Uploaded File" variant="outline" onPress={() => openFeedbackFile({ kind: activeTab, id: String(item._id) })} />
                   )}
                 </ActionRow>
               </Card>

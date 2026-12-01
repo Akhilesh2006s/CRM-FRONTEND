@@ -12,6 +12,8 @@ import MessageBanner from '../../components/MessageBanner';
 import { appendFileToFormData, MAX_BILL_BYTES, type PickedFile } from '../../lib/expenseFiles';
 
 import { ymdToDmy } from '../../utils/dateFormat';
+import { captureSubmitGps } from '../../services/location';
+import { showAlert } from '../../utils/showAlert';
 /** Per-km rates for Bike / Car come from GET /expenses/policy (defaults ₹2.80 / ₹8) — web lib/expenseTravelRates.ts */
 type TravelPerKmRates = { bikeRatePerKm?: number; carRatePerKm?: number };
 
@@ -275,11 +277,15 @@ export default function ExpenseCreateScreen({ navigation }: any) {
         expenseData.checkOutDate = form.checkOutDate;
       }
 
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) showAlert('Location', gpsWarning);
       if (billFiles.length) {
         const formData = new FormData();
         Object.entries(expenseData).forEach(([key, value]) => {
           if (value !== undefined && value !== null) formData.append(key, String(value));
         });
+        formData.append('gps', JSON.stringify(gps));
         for (const file of billFiles) await appendFileToFormData(formData, 'bill', file);
         await apiService.upload('/expenses/create', formData);
       } else {
@@ -287,7 +293,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
         Object.entries(expenseData).forEach(([k, v]) => {
           if (v !== undefined) body[k] = v;
         });
-        await apiService.post('/expenses/create', body);
+        await apiService.post('/expenses/create', { ...body, gps });
       }
 
       navigation.navigate('ExpenseMy', { view: 'pending' });
