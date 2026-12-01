@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Platform, Text, TouchableOpacity, View, StyleSheet } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateTimePicker from './SafeDateTimePicker';
 import { colors } from '../theme/colors';
 import { time12 } from '../lib/pjp';
 
