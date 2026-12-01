@@ -74,7 +74,7 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
   { webPath: '/dashboard/leaves/request', mobileScreen: 'LeaveRequest', module: 'Leaves', status: 'done' },
   { webPath: '/dashboard/leaves/approved', mobileScreen: 'LeavesApproved', module: 'Leaves', status: 'done' },
 
-  { webPath: '/dashboard/training/assign', mobileScreen: 'TrainingAssign', module: 'Training', status: 'excluded' },
+  { webPath: '/dashboard/training/assign', mobileScreen: 'TrainersActive', module: 'Training', status: 'done' }, // V1.2: redirects to Assign BDEs to Trainers
   { webPath: '/dashboard/training/school-trainings', mobileScreen: 'SchoolTrainings', module: 'Training', status: 'done' },
   { webPath: '/dashboard/training/list', mobileScreen: 'TrainingList', module: 'Training', status: 'done' },
   { webPath: '/dashboard/training/dashboard', mobileScreen: 'TrainingDashboard', module: 'Training', status: 'done' },
@@ -164,6 +164,7 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
   { webPath: '/dashboard/collateral', mobileScreen: 'SalesCollateral', module: 'Leads', status: 'done' },
   { webPath: '/dashboard/reports/operational', mobileScreen: 'ReportsOperational', module: 'Reports', status: 'done' },
   { webPath: '/dashboard/dc/grid', mobileScreen: 'DCGrid', module: 'Clients', status: 'done' },
+  { webPath: '/dashboard/tracking/distance-exceptions', mobileScreen: 'DistanceExceptions', module: 'Tracking', status: 'done' },
 ];
 
 export function getParitySummary() {

@@ -80,15 +80,11 @@ export function SignInLanding() {
     if (!forgotId.trim()) return toast.error('Enter your official company number')
     setForgotLoading(true)
     try {
-      const data = await apiRequest<{ message?: string; otp?: string }>('/auth/forgot-password', {
+      const data = await apiRequest<{ message?: string }>('/auth/forgot-password', {
         method: 'POST',
         body: JSON.stringify({ mobile: forgotId.trim(), email: forgotId.trim() }),
       })
       toast.success(data?.message || 'If the account exists, an OTP has been sent')
-      if (data?.otp) {
-        toast.message(`Dev OTP: ${data.otp}`)
-        setForgotOtp(data.otp)
-      }
       setForgotStep('reset')
     } catch (err: any) {
       toast.error(err?.message || 'Failed to send OTP')

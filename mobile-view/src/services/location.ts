@@ -10,7 +10,12 @@ export interface LocationData {
   stale?: boolean;
   /** When the fix was taken (ISO). */
   capturedAt?: string;
+  /** Age of the fix in ms, measured on the phone (server uses it without clock skew). */
+  ageMs?: number;
 }
+
+/** GPS-05: a fix older than this is stale (never passed off as a fresh reading). Same as the server. */
+export const STALE_FIX_MS = 2 * 60 * 1000;
 
 export class LocationPermissionError extends Error {
   constructor() {
@@ -41,19 +46,22 @@ export const getCurrentLocation = async (
         timeoutId = setTimeout(() => resolve(null), 20000);
       }),
     ]);
-    // The last-known fix is marked stale (never passed off as a fresh reading).
+    // Fallback: the phone's last-known fix. Any fix older than 2 minutes is marked stale.
     const location = fresh ?? await Location.getLastKnownPositionAsync();
 
     if (!location) {
       throw new Error('Could not get your location. Turn on GPS / Location, move near a window and try again.');
     }
 
+    const takenAt = Number(location.timestamp) || Date.now();
+    const ageMs = Math.max(0, Date.now() - takenAt);
     return {
       latitude: location.coords.latitude,
       longitude: location.coords.longitude,
       accuracy: location.coords.accuracy ?? undefined,
-      stale: !fresh,
-      capturedAt: new Date(location.timestamp || Date.now()).toISOString(),
+      stale: ageMs > STALE_FIX_MS,
+      capturedAt: new Date(takenAt).toISOString(),
+      ageMs,
     };
   } catch (error) {
     if (!(error instanceof LocationPermissionError)) {
@@ -109,7 +117,7 @@ export const getTownFromPincode = async (pincode: string): Promise<{ town: strin
 
 /** GPS sent with a Submit (spec 3.3): a fix, or the reason there is none. Never a made-up location. */
 export type SubmitGps =
-  | { latitude: number; longitude: number; accuracy?: number; stale?: boolean; capturedAt?: string }
+  | { latitude: number; longitude: number; accuracy?: number; stale?: boolean; capturedAt?: string; ageMs?: number }
   | { error: string; status: 'denied' | 'timeout' | 'unavailable' | 'failed' };
 
 /**
@@ -119,8 +127,8 @@ export type SubmitGps =
 export const captureSubmitGps = async (): Promise<{ gps: SubmitGps; warning: string }> => {
   try {
     const loc = await getCurrentLocation();
-    const gps = { latitude: loc.latitude, longitude: loc.longitude, accuracy: loc.accuracy, stale: loc.stale, capturedAt: loc.capturedAt };
-    return { gps, warning: loc.stale ? 'Only an older location was available; it was saved as an old (stale) location.' : '' };
+    const gps = { latitude: loc.latitude, longitude: loc.longitude, accuracy: loc.accuracy, stale: loc.stale, capturedAt: loc.capturedAt, ageMs: loc.ageMs };
+    return { gps, warning: loc.stale ? 'Only a location older than 2 minutes was available; it was saved as an old (stale) location.' : '' };
   } catch (error: any) {
     const denied = error instanceof LocationPermissionError;
     const message = String(error?.message || 'Could not get your location.');

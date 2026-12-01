@@ -25,7 +25,6 @@ const SCHOOL_TYPES = ['New'].map((t) => ({
 const DEAL_STATUS_OPTIONS = [
   { label: 'Saved', value: 'saved' },
   { label: 'Pending', value: 'pending' },
-  { label: 'Completed', value: 'completed' },
 ];
 const SCHOOL_CODE_ALLOWED = /^[A-Za-z0-9_-]+$/;
 

@@ -363,7 +363,9 @@ export default function TrainingTrainerCompletedScreen({ navigation }: any) {
                 <InfoRow label="Completed on" value={formatDate(item.completionDate)} />
 
                 <ActionRow>
-                  {!item.feedbackPdfUrl ? (
+                  {!item.feedbackPdfUrl && isTrainer ? (
+                    <InfoRow label="Feedback" value="Submit Feedback from Field Day (one per day)" />
+                  ) : !item.feedbackPdfUrl ? (
                     <WebButton
                       title={uploadingId === item._id ? 'Uploading...' : 'Upload Feedback PDF'}
                       variant="outline"

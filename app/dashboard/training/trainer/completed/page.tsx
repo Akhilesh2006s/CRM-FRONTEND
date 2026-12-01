@@ -385,7 +385,9 @@ export default function TrainerCompletedPage() {
                       </td>
                       <td className="py-3 px-4 border">
                         <div className="flex gap-2">
-                          {!training.feedbackPdfUrl ? (
+                          {!training.feedbackPdfUrl && isTrainer ? (
+                            <span className="text-xs text-neutral-500">Submit Feedback from Field Day (one per day)</span>
+                          ) : !training.feedbackPdfUrl ? (
                             <Button
                               type="button"
                               size="sm"
@@ -456,7 +458,9 @@ export default function TrainerCompletedPage() {
                     </td>
                     <td className="py-3 px-4 border">
                       <div className="flex gap-2">
-                        {!service.feedbackPdfUrl ? (
+                        {!service.feedbackPdfUrl && isTrainer ? (
+                          <span className="text-xs text-neutral-500">Submit Feedback from Field Day (one per day)</span>
+                        ) : !service.feedbackPdfUrl ? (
                           <Button
                             type="button"
                             size="sm"

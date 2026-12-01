@@ -831,6 +831,12 @@ export function getNavSections(user: CrmUser | null | undefined): NavSection[] {
   if (TEAM_ATTENDANCE_ROLES.has(role) && role !== 'Coordinator' && !hasScreen(sections, 'FieldApprovals')) {
     after.push({ title: 'Field Approvals', icon: '✅', items: [{ label: 'Field Approvals', screen: 'FieldApprovals', icon: '✅' }] });
   }
+  // Distance Exceptions (spec 3.4) + GPS capture failures: same roles as the web page
+  // /dashboard/tracking/distance-exceptions (Admin, Super Admin, Finance Manager, team heads; API scopes rows).
+  const distanceSuper = role === 'Super Admin' || !!(user as { isSuperAdmin?: boolean } | null | undefined)?.isSuperAdmin;
+  if ((distanceSuper || TEAM_ATTENDANCE_ROLES.has(role) || role === 'Finance Manager') && !hasScreen(sections, 'DistanceExceptions')) {
+    after.push({ title: 'Distance Exceptions', icon: '📏', items: [{ label: 'Distance Exceptions', screen: 'DistanceExceptions', icon: '📏' }] });
+  }
   // PJP: Sales, Trainers, managers, Admin and Super Admin plan visits; team heads also see Team PJP.
   const pjpSuper = role === 'Super Admin' || !!(user as { isSuperAdmin?: boolean } | null | undefined)?.isSuperAdmin;
   if ((pjpSuper || PJP_ROLES.has(role)) && !hasScreen(sections, 'PjpList')) {

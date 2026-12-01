@@ -6,7 +6,7 @@
  * Draft / Sent Back returns are edited here; any other status opens read-only.
  * Route params: returnId (edit / view), dcId, orderId, schoolCode (preselect a DC).
  */
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -46,6 +46,8 @@ type DcSource = {
   completedAt?: string;
   lrNo?: string;
   totalSentQty?: number;
+  /** DC not completed yet, listed because of an active pre-DC exception for returns (DC-04). */
+  viaPreDcException?: boolean;
 };
 
 type Row = {
@@ -123,6 +125,8 @@ export default function StockReturnAddScreen({ navigation, route }: any) {
   const [busy, setBusy] = useState<'' | 'draft' | 'submit'>('');
   const [existing, setExisting] = useState<any>(null);
   const [returnDocId, setReturnDocId] = useState<string>('');
+  // V1.2: one requestId per new return; a double tap / retry never creates a second return.
+  const requestIdRef = useRef(`ret-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
 
   const [sources, setSources] = useState<DcSource[]>([]);
   const [sourcesError, setSourcesError] = useState('');
@@ -380,7 +384,7 @@ export default function StockReturnAddScreen({ navigation, route }: any) {
       if (returnDocId) {
         saved = await apiService.put(`/stock-returns/${returnDocId}`, sendBody);
       } else {
-        saved = await apiService.post('/stock-returns/executive', sendBody);
+        saved = await apiService.post('/stock-returns/executive', { ...sendBody, requestId: requestIdRef.current });
         const newId = saved?._id || saved?.data?._id || saved?.return?._id;
         if (newId) setReturnDocId(String(newId));
       }
@@ -531,7 +535,7 @@ export default function StockReturnAddScreen({ navigation, route }: any) {
                     <TouchableOpacity key={s.dcId} style={[styles.sourceRow, s.dcId === dcId && styles.sourceRowOn]} onPress={() => pickSource(s)}>
                       <Text style={styles.sourceTitle}>{s.schoolName || '-'}</Text>
                       <Text style={styles.sourceMeta}>
-                        {[s.dcCode, s.schoolCode, s.zone, s.completedAt ? `Completed ${fmtDate(s.completedAt)}` : '', s.totalSentQty != null ? `Sent ${s.totalSentQty}` : '']
+                        {[s.dcCode, s.schoolCode, s.zone, s.completedAt ? `Completed ${fmtDate(s.completedAt)}` : '', s.viaPreDcException ? 'Pre-DC exception' : '', s.totalSentQty != null ? `Sent ${s.totalSentQty}` : '']
                           .filter(Boolean)
                           .join(' · ')}
                       </Text>

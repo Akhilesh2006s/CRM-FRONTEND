@@ -19,6 +19,8 @@ const BDE_ROLES = ['Executive', 'Sales BDE', 'Employee'];
 export default function DCEmpScreen({ navigation }: any) {
   const { user } = useAuth();
   const isBde = BDE_ROLES.includes(String(user?.role || ''));
+  /** Issue kits, accept / reject requests, mark returns: Admin, Super Admin, Coordinator, Senior Coordinator (server-enforced). */
+  const canIssue = ['Admin', 'Super Admin', 'Coordinator', 'Senior Coordinator'].includes(String(user?.role || '')) || Boolean((user as any)?.isSuperAdmin);
   const { productNames } = useDcCatalog();
   const [activeTab, setActiveTab] = useState<'samples' | 'kits'>('samples');
   const issueKeyRef = useRef(`kit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
@@ -44,7 +46,7 @@ export default function DCEmpScreen({ navigation }: any) {
   }, [isBde]);
 
   const loadData = async () => {
-    await Promise.all([loadSampleRequests(), loadEmpDCs(), isBde ? Promise.resolve() : loadEmployees()]);
+    await Promise.all([loadSampleRequests(), loadEmpDCs(), !canIssue ? Promise.resolve() : loadEmployees()]);
   };
 
   const loadSampleRequests = async () => {
@@ -234,7 +236,7 @@ export default function DCEmpScreen({ navigation }: any) {
                       }
                     />
                   ) : null}
-                  {!isBde ? (
+                  {canIssue ? (
                     <ActionRow>
                       <Act
                         title="Accept"
@@ -258,7 +260,7 @@ export default function DCEmpScreen({ navigation }: any) {
         </View>
       ) : (
         <View>
-          {!isBde ? (
+          {canIssue ? (
             <PageSection title="Create Employee Kit">
               <WebSelect
                 label="Employee *"
@@ -362,7 +364,7 @@ export default function DCEmpScreen({ navigation }: any) {
                   <InfoRow label="Extra boxes" value={String(kit.extra_boxes ?? 2)} />
                   <InfoRow label="Date" value={formatDate(kit.distribution_date)} />
                   <InfoRow label="Expected return" value={formatDate(kit.expected_return_date)} />
-                  {!isBde && !returned ? (
+                  {canIssue && !returned ? (
                     <ActionRow>
                       <Act
                         title={returningId === kit._id ? 'Saving…' : 'Mark Returned'}

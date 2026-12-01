@@ -901,11 +901,6 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
         setSubmitting(false)
         return
       }
-      if (!form.locationPhotoUrl.trim() && needs('locationPhotoUrl')) {
-        setError('Location upload is required')
-        setSubmitting(false)
-        return
-      }
       const keepLegacyManager = isEdit && original?.role === 'Manager' && !onFile('assignedProductIds') && !productId
       const keepLegacyTrainer =
         isEdit && original?.role === 'Trainer' && !onFile('trainerProducts') && !form.trainerProducts.length && !form.verticalManagerId
@@ -1469,51 +1464,7 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
               {uploadingAadhaar ? 'Uploading…' : form.aadhaarUrl ? <UploadedDoc url={form.aadhaarUrl} replaceHint={isEdit} /> : 'PDF only'}
             </p>
           </div>
-          <div>
-            <Label>Location upload *</Label>
-            <Input
-              className="bg-white"
-              type="file"
-              accept="application/pdf,.pdf"
-              onChange={async (e) => {
-                const file = e.target.files?.[0]
-                if (!file) return
-                if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-                  setError('Only PDF files are allowed.')
-                  e.target.value = ''
-                  return
-                }
-                setUploadingLocation(true)
-                setError(null)
-                try {
-                  const fd = new FormData()
-                  fd.append('file', file)
-                  fd.append('kind', 'location')
-                  const token = localStorage.getItem('authToken')
-                  const { apiUrl } = await import('@/lib/api')
-                  const res = await fetch(apiUrl('/employees/upload'), {
-                    method: 'POST',
-                    headers: token ? { Authorization: `Bearer ${token}` } : {},
-                    body: fd,
-                  })
-                  const data = await res.json()
-                  if (!res.ok) throw new Error(data?.message || 'Upload failed')
-                  setForm((f) => ({ ...f, locationPhotoUrl: data.url }))
-                } catch (err: any) {
-                  setError(err?.message || 'Location upload failed')
-                } finally {
-                  setUploadingLocation(false)
-                }
-              }}
-            />
-            <p className="text-xs text-neutral-500 mt-1">
-              {uploadingLocation
-                ? 'Uploading…'
-                : form.locationPhotoUrl
-                  ? <UploadedDoc url={form.locationPhotoUrl} replaceHint={isEdit} />
-                  : 'PDF only'}
-            </p>
-          </div>
+          {/* Spec 3.5: no Location upload - an employee's location is GPS only (files already on record stay). */}
           <div>
             <Label>Passport size photo (PDF) *</Label>
             <Input

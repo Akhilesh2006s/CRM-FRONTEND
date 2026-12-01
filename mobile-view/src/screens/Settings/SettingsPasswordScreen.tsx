@@ -4,6 +4,7 @@ import { colors } from '../../theme/colors';
 import { typography } from '../../theme/typography';
 import ScreenShell from '../../ui/ScreenShell';
 import { WebInput, WebButton, WebLabel } from '../../ui/WebPrimitives';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiService } from '../../services/api';
 
 export default function SettingsPasswordScreen({ navigation }: any) {
@@ -27,7 +28,12 @@ export default function SettingsPasswordScreen({ navigation }: any) {
     }
     setSubmitting(true);
     try {
-      await apiService.put('/auth/change-password', { oldPassword, newPassword });
+      const res: any = await apiService.put('/auth/change-password', { oldPassword, newPassword });
+      // A password change signs out every other session; this phone keeps working with the new token.
+      if (res?.token) {
+        apiService.setToken(res.token);
+        await AsyncStorage.setItem('authToken', res.token);
+      }
       Alert.alert('Success', 'Password updated successfully', [
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);

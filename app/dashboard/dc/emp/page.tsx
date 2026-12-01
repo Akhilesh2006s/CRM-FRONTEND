@@ -68,6 +68,8 @@ export default function EmployeeDCPage() {
   const { productNames } = useProducts()
   /** BDEs request samples and see their own requests / kits; reviewers accept, reject and issue kits. */
   const isBde = ['Executive', 'Sales BDE', 'Employee'].includes(String(getCurrentUser()?.role || ''))
+  /** Issue kits, accept / reject requests, mark returns: Admin, Super Admin, Coordinator, Senior Coordinator (server-enforced). */
+  const canIssue = ['Admin', 'Super Admin', 'Coordinator', 'Senior Coordinator'].includes(String(getCurrentUser()?.role || '')) || Boolean((getCurrentUser() as any)?.isSuperAdmin)
   const [processingRequest, setProcessingRequest] = useState<string | null>(null)
 
   const load = async () => {
@@ -224,7 +226,7 @@ export default function EmployeeDCPage() {
                     <th className="py-2 px-3 text-left">Delivery / Transport</th>
                     <th className="py-2 px-3 text-left">Purpose</th>
                     <th className="py-2 px-3">Date</th>
-                    <th className="py-2 px-3">{isBde ? 'Status' : 'Actions'}</th>
+                    <th className="py-2 px-3">{!canIssue ? 'Status' : 'Actions'}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -258,7 +260,7 @@ export default function EmployeeDCPage() {
                         {new Date(request.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })}
                       </td>
                       <td className="py-2 px-3">
-                        {isBde ? (
+                        {!canIssue ? (
                           <div className="text-center">
                             <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${request.status === 'Accepted' ? 'bg-green-100 text-green-700' : request.status === 'Rejected' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-800'}`}>
                               {request.status}
@@ -297,7 +299,7 @@ export default function EmployeeDCPage() {
         </TabsContent>
 
         <TabsContent value="kits">
-          {!isBde && (
+          {canIssue && (
           <Card className="p-4 space-y-4 text-neutral-900">
             <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-4 gap-3">
               <div>
@@ -406,7 +408,7 @@ export default function EmployeeDCPage() {
                       <td className="py-2 px-3 text-center">{k.expected_return_date ? new Date(k.expected_return_date).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-'}</td>
                       <td className="py-2 px-3 text-center capitalize">{k.status}</td>
                       <td className="py-2 px-3 text-center">
-                        {isBde ? (
+                        {!canIssue ? (
                           <span className="text-xs text-neutral-500">{k.status === 'returned' ? 'Returned' : 'With you'}</span>
                         ) : k.status === 'returned' ? (
                           <span className="text-xs text-neutral-500">Returned</span>

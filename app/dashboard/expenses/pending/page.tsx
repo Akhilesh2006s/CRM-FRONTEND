@@ -58,6 +58,9 @@ type Expense = ApprovalExpense & {
   travelTo?: string
   approxKms?: number
   tripId?: string
+  /** GPS-06/07: trip claims are priced from road km; 'pending' = amount held until measured. */
+  roadDistanceStatus?: 'ok' | 'pending'
+  roadPendingSegments?: number
   gpsDistance?: number
   pendingMonth?: string
 }
@@ -437,7 +440,7 @@ function ExpenseDetailsDialog({
                     <DetailRow label="Mode" value={expense.transportType} />
                     <DetailRow label="From" value={expense.travelFrom} />
                     <DetailRow label="To" value={expense.travelTo} />
-                    <DetailRow label="Claimed Distance" value={expense.approxKms ? `${expense.approxKms} km${expense.tripId ? ' (GPS-tracked trip)' : ''}` : undefined} />
+                    <DetailRow label="Claimed Distance" value={expense.approxKms || expense.roadDistanceStatus === 'pending' ? `${expense.approxKms || 0} km${expense.tripId ? ' (GPS trip, road distance)' : ''}${expense.roadDistanceStatus === 'pending' ? ` — amount pending road distance (${expense.roadPendingSegments || 0} segment(s) not measured)` : ''}` : undefined} />
                     <DetailRow label="GPS Distance" value={expense.gpsDistance ? `${expense.gpsDistance} km` : undefined} />
                   </div>
                 </section>

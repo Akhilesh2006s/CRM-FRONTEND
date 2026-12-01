@@ -722,7 +722,6 @@ export default function CreateDealPage() {
               <SelectContent>
                 <SelectItem value="saved">Saved</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
               </SelectContent>
             </Select>
           </div>

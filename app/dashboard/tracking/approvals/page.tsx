@@ -32,6 +32,8 @@ type Review = {
   reviewStatus: string
   reviewReason?: string
   reviewRemarks?: string
+  requestedEndTime?: string | null
+  requestedEndTimeStatus?: string
   reviewApproverId?: { name?: string } | null
   reviewedBy?: { name?: string } | null
 }
@@ -217,6 +219,12 @@ export default function FieldApprovalsPage() {
                   In {when(a.startTime)} ({place(a.mode, a.officeName)}) · Out {when(a.endTime)} ({place(a.checkoutMode, a.checkoutOfficeName)})
                 </div>
                 {a.reviewReason ? <div>{a.reviewReason}</div> : null}
+                {a.requestedEndTime ? (
+                  <div className="text-amber-700">
+                    Requested End Day time: {when(a.requestedEndTime)}
+                    {a.requestedEndTimeStatus === 'pending' ? ' (applied only if you approve)' : a.requestedEndTimeStatus ? ` (${a.requestedEndTimeStatus})` : ''}
+                  </div>
+                ) : null}
                 {history ? (
                   <div className={a.reviewStatus === 'approved' ? 'text-green-700' : 'text-red-600'}>
                     {a.reviewStatus === 'approved' ? 'Approved' : 'Rejected'}

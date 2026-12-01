@@ -6,7 +6,7 @@
  * user only enters Return Qty per row + LR number. Used by the BDE returns page (create / edit a
  * Draft or Sent Back return) and by Completed DC (Admin / BDE).
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { apiRequest } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -30,6 +30,8 @@ type DcSource = {
   zone?: string
   completedAt?: string
   totalSentQty?: number
+  /** DC not completed yet, listed because of an active pre-DC exception for returns (DC-04). */
+  viaPreDcException?: boolean
 }
 
 type SourceRow = {
@@ -80,8 +82,13 @@ export default function StockReturnFromCompletedDcDialog({ open, onOpenChange, r
   const [sentBackReason, setSentBackReason] = useState('')
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
+  // V1.2: one requestId per new return; a double click / retry never creates a second return.
+  const newRequestId = () =>
+    typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `ret-${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const requestIdRef = useRef<string>(newRequestId())
 
   const reset = () => {
+    requestIdRef.current = newRequestId()
     setSources([])
     setSearch('')
     setDcId('')
@@ -220,7 +227,11 @@ export default function StockReturnFromCompletedDcDialog({ open, onOpenChange, r
       }
       const body = JSON.stringify({ ...buildPayload(status), ...(gps ? { gps } : {}) })
       if (returnId) await apiRequest(`/stock-returns/${returnId}`, { method: 'PUT', body })
-      else await apiRequest(`/stock-returns/executive`, { method: 'POST', body })
+      else
+        await apiRequest(`/stock-returns/executive`, {
+          method: 'POST',
+          body: JSON.stringify({ ...buildPayload(status), ...(gps ? { gps } : {}), requestId: requestIdRef.current }),
+        })
       toast.success(status === 'Submitted' ? 'Return submitted to the warehouse' : 'Return saved as draft')
       onOpenChange(false)
       onSuccess?.()
@@ -266,6 +277,7 @@ export default function StockReturnFromCompletedDcDialog({ open, onOpenChange, r
                   <div className="font-medium">{s.schoolName || '-'}</div>
                   <div className="text-xs text-neutral-500">
                     {s.schoolCode || '-'} | DC {s.dcCode || '-'} | Sent {s.totalSentQty ?? 0}
+                    {s.viaPreDcException ? ' | Pre-DC exception' : ''}
                     {s.completedAt ? ` | Completed ${new Date(s.completedAt).toLocaleDateString('en-IN')}` : ''}
                   </div>
                 </button>

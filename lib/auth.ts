@@ -22,25 +22,6 @@ export async function login(mobile: string, password: string) {
   return data
 }
 
-export async function registerUser(payload: {
-  name: string
-  email: string
-  password: string
-  role?: string
-  phone?: string
-  department?: string
-}) {
-  const data = await apiRequest<AuthResponse>('/auth/register', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  })
-  if (typeof window !== 'undefined') {
-    localStorage.setItem('authToken', data.token)
-    localStorage.setItem('authUser', JSON.stringify(data))
-  }
-  return data
-}
-
 export function logout() {
   if (typeof window !== 'undefined') {
     localStorage.removeItem('authToken')

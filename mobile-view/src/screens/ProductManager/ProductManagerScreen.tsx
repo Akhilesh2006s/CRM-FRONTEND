@@ -20,7 +20,6 @@ type Dashboard = {
     schoolCode: string;
     zone: string;
     cluster: string;
-    zonalManager: string;
     city: string;
     address: string;
     contactPerson: string;
@@ -112,7 +111,6 @@ export default function ProductManagerScreen({ embedded, managerId, header }: { 
           />
           <InfoRow label="Zone" value={school.zone || '\u2014'} />
           <InfoRow label="Cluster" value={school.cluster || '\u2014'} />
-          <InfoRow label="Zonal Manager" value={school.zonalManager || '\u2014'} />
           <InfoRow label="Contact" value={school.contactPerson || undefined} />
           <InfoRow label="Mobile" value={school.contactMobile || undefined} phone />
           <InfoRow label="Address" value={[school.address, school.city].filter(Boolean).join(', ') || undefined} />

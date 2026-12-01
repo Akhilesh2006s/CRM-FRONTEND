@@ -28,6 +28,8 @@ type PayrollRow = {
   lopDays?: number
   attendanceTracked?: boolean
   paidDaysEdited?: boolean
+  noAttendance?: boolean
+  flag?: string
   gross: number
   basic: number
   hra: number
@@ -308,6 +310,7 @@ export default function PayrollPage() {
                       {numInput(r.employeeId, 'paidDays', 'w-16')}
                       <div className="text-neutral-400">of {r.daysInMonth}</div>
                       {editable && !canEditDays && <div className="text-neutral-400">Admin only</div>}
+                      {r.noAttendance && <div className="text-red-600">{r.flag || 'No attendance — Admin to confirm days'}</div>}
                       {editable && (r.paidDaysEdited
                         ? <div className="text-amber-700">edited (auto {r.autoPaidDays})</div>
                         : <div className="text-neutral-400">auto</div>)}

@@ -18,7 +18,6 @@ type School = {
   schoolCode: string
   zone: string
   cluster: string
-  zonalManager: string
   city: string
   address: string
   contactPerson: string
@@ -236,7 +235,6 @@ export default function ProductManagerDashboard({ managerId }: { managerId: stri
                       </td>
                       <td className="py-2 pr-3">
                         {row.zone || '—'}
-                        {row.zonalManager ? <div className="text-xs text-neutral-500">ZM: {row.zonalManager}</div> : null}
                       </td>
                       <td className="py-2 pr-3">
                         {row.contactPerson || '—'}

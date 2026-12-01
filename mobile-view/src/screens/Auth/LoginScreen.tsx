@@ -66,12 +66,7 @@ export default function LoginScreen() {
         mobile: forgotId.trim(),
         email: forgotId.trim(),
       });
-      if (data?.otp) {
-        Alert.alert('OTP sent', `Dev OTP: ${data.otp}`);
-        setForgotOtp(String(data.otp));
-      } else {
-        Alert.alert('OTP sent', data?.message || 'If account exists, OTP sent');
-      }
+      Alert.alert('OTP sent', data?.message || 'If account exists, OTP sent');
       setForgotStep('reset');
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Failed to send OTP');

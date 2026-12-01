@@ -74,7 +74,6 @@ import LeavesPendingScreen from './src/screens/Leaves/LeavesPendingScreen';
 import LeavesReportScreen from './src/screens/Leaves/LeavesReportScreen';
 import LeaveRequestScreen from './src/screens/Leaves/LeaveRequestScreen';
 import LeavesApprovedScreen from './src/screens/Leaves/LeavesApprovedScreen';
-import TrainingAssignScreen from './src/screens/Training/TrainingAssignScreen';
 import TrainingListScreen from './src/screens/Training/TrainingListScreen';
 import TrainingDashboardScreen from './src/screens/Training/TrainingDashboardScreen';
 import TrainingEditScreen from './src/screens/Training/TrainingEditScreen';
@@ -168,6 +167,7 @@ import MyAttendanceScreen from './src/screens/Attendance/MyAttendanceScreen';
 import AttendanceRosterScreen from './src/screens/Attendance/AttendanceRosterScreen';
 import FieldDayScreen from './src/screens/Attendance/FieldDayScreen';
 import FieldApprovalsScreen from './src/screens/Attendance/FieldApprovalsScreen';
+import DistanceExceptionsScreen from './src/screens/Attendance/DistanceExceptionsScreen';
 import PjpListScreen from './src/screens/Pjp/PjpListScreen';
 import HolidayCalendarScreen from './src/screens/Leaves/HolidayCalendarScreen';
 import PjpEditScreen from './src/screens/Pjp/PjpEditScreen';
@@ -349,7 +349,6 @@ function AuthenticatedStack() {
         <Stack.Screen name="LeavesApproved" component={LeavesApprovedScreen} />
         
         {/* Training & Services */}
-        <Stack.Screen name="TrainingAssign" component={TrainingAssignScreen} />
         <Stack.Screen name="TrainingList" component={TrainingListScreen} />
         <Stack.Screen name="TrainingDashboard" component={TrainingDashboardScreen} />
         <Stack.Screen name="TrainingEdit" component={TrainingEditScreen} />
@@ -482,6 +481,7 @@ function AuthenticatedStack() {
         <Stack.Screen name="AttendanceRoster" component={AttendanceRosterScreen} />
         <Stack.Screen name="FieldDay" component={FieldDayScreen} />
         <Stack.Screen name="FieldApprovals" component={FieldApprovalsScreen} />
+        <Stack.Screen name="DistanceExceptions" component={DistanceExceptionsScreen} />
         <Stack.Screen name="PjpList" component={PjpListScreen} />
         <Stack.Screen name="HolidayCalendar" component={HolidayCalendarScreen} />
         <Stack.Screen name="PjpEdit" component={PjpEditScreen} />

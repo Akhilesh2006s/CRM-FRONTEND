@@ -40,6 +40,7 @@ type Expense = ApprovalExpense & ExpenseCycleFields & {
   travelTo?: string;
   approxKms?: number;
   tripId?: string;
+  roadDistanceStatus?: 'ok' | 'pending';
   employeeId?: ExpensePerson | null;
   trainerId?: ExpensePerson | null;
   employee?: ExpensePerson | null;
@@ -290,7 +291,7 @@ export default function ExpenseManagerUpdateScreen({ navigation, route }: any) {
                       {exp.approxKms ? Number(exp.approxKms).toFixed(2) : '-'}
                     </Text>
                     <Text style={styles.kmSub}>
-                      {[exp.transportType, exp.tripId ? 'GPS trip' : ''].filter(Boolean).join(' · ') || 'Claimed'}
+                      {[exp.transportType, exp.tripId ? 'GPS trip' : '', exp.roadDistanceStatus === 'pending' ? 'Pending road distance' : ''].filter(Boolean).join(' · ') || 'Claimed'}
                     </Text>
                   </View>
                 </View>

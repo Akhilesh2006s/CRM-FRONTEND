@@ -49,7 +49,8 @@ export default function TrainingsListPage() {
   const [canApprove, setCanApprove] = useState(false)
 
   useEffect(() => {
-    setCanApprove(canApproveTrainerSchools(getCurrentUser()?.role))
+    // V1.2 §8.1: approving per-school assignments is retired (server returns 410); rows are read-only.
+    setCanApprove(false && canApproveTrainerSchools(getCurrentUser()?.role))
   }, [])
 
   const load = useCallback(async () => {

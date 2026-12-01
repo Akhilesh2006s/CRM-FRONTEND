@@ -51,7 +51,12 @@ type FieldDay = {
   /** V1.2 §8.3: a trainer's one feedback form for today (the visit it closed). */
   trainerFeedbackToday?: { schoolName: string; schoolCode?: string; feedbackSubmittedAt?: string; durationMinutes?: number } | null;
   summary: {
-    distanceKm: number;
+    /** Road km between the day's GPS hits (GPS-06/07); null = not measured yet. */
+    distanceKm: number | null;
+    /** Road segments not measured yet (shown as pending, never guessed). */
+    roadPendingSegments?: number;
+    /** GPS breadcrumb km: information only. */
+    gpsPathKm?: number | null;
     /** Google Maps shortest road km (start point -> schools), by Bike and by Car; null without a Google key. */
     roadKm?: { bike: number | null; car: number | null } | null;
     tripCount: number;
@@ -226,11 +231,10 @@ export default function FieldDayScreen() {
 
       {summary ? (
         <View style={styles.statsRow}>
-          {summary.roadKm && summary.roadKm.bike != null ? (
-            <Stat label={summary.roadKm.car != null ? `Bike (Car ${summary.roadKm.car} km)` : 'Bike'} value={`${summary.roadKm.bike} km`} />
-          ) : (
-            <Stat label="Distance" value={`${(summary.distanceKm || 0).toFixed(2)} km`} />
-          )}
+          <Stat
+            label={summary.roadPendingSegments ? `Road distance (+${summary.roadPendingSegments} pending)` : 'Road distance'}
+            value={summary.distanceKm == null ? '—' : `${Number(summary.distanceKm).toFixed(2)} km`}
+          />
           <Stat label="Schools" value={String(summary.schoolCount)} />
           <Stat label="At schools" value={hours(summary.schoolMinutes)} />
           <Stat label="Working" value={hours(summary.workingMinutes)} />
@@ -341,7 +345,7 @@ export default function FieldDayScreen() {
                 </Text>
                 <Text style={styles.muted}>
                   {time(e.at)} – {e.endAt ? time(e.endAt) : 'now'} · {hours(e.minutes)}
-                  {e.kind === 'trip' ? ` · ${(e.distanceKm || 0).toFixed(2)} km` : ''}
+                  {e.kind === 'trip' ? ` · GPS path (info) ${(e.distanceKm || 0).toFixed(2)} km` : ''}
                 </Text>
               </View>
             </View>
@@ -419,7 +423,8 @@ function TrainerActivityForm({ visit, onSaved }: { visit: OpenVisit; onSaved: ()
         subject,
         term,
         level,
-        participants: type === 'Training' ? Number(participants) || 0 : undefined,
+        // Optional: blank sends nothing (never 0).
+        participants: type === 'Training' && participants.trim() && Number(participants) > 0 ? Number(participants) : undefined,
         remarks,
         linkedId: linkedId || undefined,
         ...(form ? { feedbackForm: form.data, feedbackFormName: form.name } : {}),
@@ -491,7 +496,7 @@ function TrainerActivityForm({ visit, onSaved }: { visit: OpenVisit; onSaved: ()
         <>
           <WebLabel>Level</WebLabel>
           <WebInput placeholder="e.g. Level 2" value={level} onChangeText={setLevel} />
-          <WebLabel>Teachers / students attended</WebLabel>
+          <WebLabel>Teachers / students attended (optional)</WebLabel>
           <WebInput placeholder="Number attended" keyboardType="number-pad" value={participants} onChangeText={setParticipants} />
         </>
       ) : null}

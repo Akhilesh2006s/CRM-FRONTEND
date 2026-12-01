@@ -82,7 +82,6 @@ export default function PaymentListScreen({ navigation }: any) {
         paymentMethod,
         paymentDate,
         remarks,
-        createdBy: user?._id,
       });
       setSuccessMessage('Payment added successfully.');
       setShowAddModal(false);

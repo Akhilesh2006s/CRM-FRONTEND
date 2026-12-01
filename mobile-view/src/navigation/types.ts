@@ -67,7 +67,6 @@ export type RootStackParamList = {
   LeavesApproved: undefined;
   
   // Training & Services
-  TrainingAssign: undefined;
   TrainingList: undefined;
   TrainingDashboard: undefined;
   TrainingEdit: { id: string };
@@ -147,6 +146,7 @@ export type RootStackParamList = {
   EmployeeVerification: undefined;
   AttendanceRoster: undefined;
   MyAttendance: undefined;
+  DistanceExceptions: undefined;
   ExpenseApprovers: undefined;
   ExpenseManagerUpdate: { employeeId: string; employeeName?: string };
   

@@ -590,7 +590,6 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
       if (temporaryError) return fail(temporaryError);
     }
     if (!form.aadhaarUrl.trim() && needs('aadhaarUrl')) return fail('Aadhaar upload is required');
-    if (!form.locationPhotoUrl.trim() && needs('locationPhotoUrl')) return fail('Location upload is required');
     const keepLegacyManager = isEdit && original?.role === 'Manager' && !onFile('assignedProductIds') && !productId;
     const keepLegacyTrainer =
       isEdit && original?.role === 'Trainer' && !onFile('trainerProducts') && !form.trainerProducts.length && !form.verticalManagerId;
@@ -886,7 +885,7 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
 
         <PageSection title="Documents" description="PDF files only.">
           <UploadRow label="Aadhaar *" url={form.aadhaarUrl} kind="aadhaar" uploadKey="aadhaar" onUrl={(u) => setForm((f) => ({ ...f, aadhaarUrl: u }))} />
-          <UploadRow label="Location *" url={form.locationPhotoUrl} kind="location" uploadKey="location" onUrl={(u) => setForm((f) => ({ ...f, locationPhotoUrl: u }))} />
+          {/* Spec 3.5: no Location upload - an employee's location is GPS only (files already on record stay). */}
           <UploadRow label="Passport size photo *" url={form.passportPhotoUrl} kind="passport" uploadKey="passport" onUrl={(u) => setForm((f) => ({ ...f, passportPhotoUrl: u }))} />
         </PageSection>
 

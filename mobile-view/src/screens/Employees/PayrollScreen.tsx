@@ -29,6 +29,8 @@ type PayrollRow = {
   lopDays?: number;
   attendanceTracked?: boolean;
   paidDaysEdited?: boolean;
+  noAttendance?: boolean;
+  flag?: string;
   gross: number;
   basic: number;
   hra: number;
@@ -97,6 +99,8 @@ function KV({ label, value, strong }: { label: string; value: string; strong?: b
 export default function PayrollScreen() {
   const { user } = useAuth();
   const superAdmin = user?.role === 'Super Admin' || Boolean((user as any)?.isSuperAdmin);
+  // Spec 5.1 / O-07: only Admin and Super Admin change the number of paid days; HR edits the rest (same as web).
+  const canEditDays = superAdmin || user?.role === 'Admin';
   const [month, setMonth] = useState(previousMonth());
   const [monthDraft, setMonthDraft] = useState(previousMonth());
   const [data, setData] = useState<PayrollData | null>(null);
@@ -254,9 +258,9 @@ export default function PayrollScreen() {
       keyboardType={key === 'paidDays' ? 'decimal-pad' : 'number-pad'}
       value={inputs[id]?.[key] ?? ''}
       placeholder={placeholder}
-      editable={editable}
+      editable={editable && (key !== 'paidDays' || canEditDays)}
       onChangeText={(v) => setInput(id, { [key]: v.replace(key === 'paidDays' ? /[^0-9.]/g : /[^0-9]/g, '') } as Partial<Inputs>)}
-      style={[styles.numInput, !editable && styles.inputDisabled]}
+      style={[styles.numInput, (!editable || (key === 'paidDays' && !canEditDays)) && styles.inputDisabled]}
     />
   );
 
@@ -407,6 +411,8 @@ export default function PayrollScreen() {
             <View style={styles.inputCell}>
               <Text style={styles.inputLabel}>Paid days (of {r.daysInMonth})</Text>
               {numInput(r.employeeId, 'paidDays')}
+              {editable && !canEditDays ? <Text style={styles.auto}>Admin only</Text> : null}
+              {r.noAttendance ? <Text style={styles.edited}>{r.flag || 'No attendance — Admin to confirm days'}</Text> : null}
               {editable ? (
                 r.paidDaysEdited ? (
                   <Text style={styles.edited}>edited (auto {r.autoPaidDays})</Text>

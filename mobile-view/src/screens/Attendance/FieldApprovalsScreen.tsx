@@ -18,6 +18,8 @@ type Review = {
   checkoutMode?: string;
   checkoutOfficeName?: string;
   reviewReason?: string;
+  requestedEndTime?: string | null;
+  requestedEndTimeStatus?: string;
 };
 
 type LocationRequest = {
@@ -164,6 +166,12 @@ export default function FieldApprovalsScreen() {
             value={`${when(a.endTime)} (${a.checkoutMode === 'office' ? `office${a.checkoutOfficeName ? `: ${a.checkoutOfficeName}` : ''}` : a.checkoutMode || 'no location'})`}
           />
           <InfoRow label="Note" value={a.reviewReason} />
+          {a.requestedEndTime ? (
+            <InfoRow
+              label="Requested End Day time"
+              value={`${when(a.requestedEndTime)}${a.requestedEndTimeStatus === 'pending' ? ' (applied only if you approve)' : ''}`}
+            />
+          ) : null}
           <ActionRow>
             <View style={{ flex: 1 }}>{actions('review', a._id)}</View>
           </ActionRow>

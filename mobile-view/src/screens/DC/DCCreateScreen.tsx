@@ -92,7 +92,6 @@ const SCHOOL_TYPES = ['New', 'Existing'].map((t) => ({
 const DEAL_STATUS_OPTIONS = [
   { label: 'Saved', value: 'saved' },
   { label: 'Pending', value: 'pending' },
-  { label: 'Completed', value: 'completed' },
 ];
 
 function toYmd(d: Date) {

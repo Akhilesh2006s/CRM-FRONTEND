@@ -64,7 +64,6 @@ export const SCREEN_ICONS: Record<string, { name: IonName; color: string }> = {
   LeaveRequest: { name: 'paper-plane-outline', color: '#16A34A' },
   LeavesApproved: { name: 'calendar-clear-outline', color: '#059669' },
   TrainingDashboard: { name: 'analytics-outline', color: '#7C3AED' },
-  TrainingAssign: { name: 'clipboard-outline', color: '#2563EB' },
   TrainingList: { name: 'library-outline', color: '#0D9488' },
   ServicesList: { name: 'construct-outline', color: '#EA580C' },
   TrainersNew: { name: 'add-circle-outline', color: '#16A34A' },

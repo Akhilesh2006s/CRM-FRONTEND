@@ -32,10 +32,12 @@ export default function ChangePasswordPage() {
 
     setSubmitting(true)
     try {
-      await apiRequest('/auth/change-password', {
+      const res = await apiRequest<{ token?: string }>('/auth/change-password', {
         method: 'PUT',
         body: JSON.stringify({ oldPassword, newPassword }),
       })
+      // A password change signs out every other session; this browser keeps working with the new token.
+      if (res?.token) localStorage.setItem('authToken', res.token)
       toast.success('Password updated successfully')
       setOldPassword('')
       setNewPassword('')

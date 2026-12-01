@@ -3,7 +3,7 @@
  * a fresh fix, or `{ error, status }` so the server logs the failed capture. Never a made-up location.
  */
 export type SubmitGps =
-  | { latitude: number; longitude: number; accuracy?: number; capturedAt?: string }
+  | { latitude: number; longitude: number; accuracy?: number; capturedAt?: string; ageMs?: number }
   | { error: string; status: 'denied' | 'timeout' | 'unavailable' | 'failed' }
 
 /**
@@ -26,6 +26,8 @@ export function captureSubmitGps(timeoutMs = 15000): Promise<{ gps: SubmitGps; w
             longitude: pos.coords.longitude,
             accuracy: pos.coords.accuracy,
             capturedAt: new Date(pos.timestamp || Date.now()).toISOString(),
+            // Age measured in the browser (server uses it without clock skew; > 2 min = stale).
+            ageMs: Math.max(0, Date.now() - (pos.timestamp || Date.now())),
           },
           warning: '',
         }),

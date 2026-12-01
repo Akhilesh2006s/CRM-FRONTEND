@@ -30,7 +30,11 @@ type DayRow = {
   missedEndDay?: boolean
   missedCheckouts?: number
   town?: string
-  distanceKm: number
+  /** Road km between the day's GPS hits (null = not measured yet). */
+  distanceKm: number | null
+  roadPendingSegments?: number
+  /** GPS breadcrumb km: information only. */
+  gpsPathKm?: number | null
   tripCount: number
   schoolCount: number
   schoolMinutes: number
@@ -91,7 +95,20 @@ type DayDetail = {
   trips: Trip[]
   visits: Visit[]
   requests: Request[]
-  summary: { distanceKm: number; schoolMinutes: number; travelMinutes: number; workingMinutes: number }
+  summary: {
+    distanceKm: number | null
+    roadPendingSegments?: number
+    gpsPathKm?: number | null
+    schoolMinutes: number
+    travelMinutes: number
+    workingMinutes: number
+  }
+}
+
+/** The day's distance = road km (GPS-06/07); segments not yet measured are shown as pending. */
+function roadKmText(km?: number | null, pending?: number) {
+  const base = km == null ? '—' : `${Number(km).toFixed(2)} km`
+  return pending ? `${base} (+${pending} pending)` : base
 }
 
 const todayIST = () => new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10)
@@ -225,7 +242,7 @@ export default function FieldTrackingPage() {
                 <th className="py-2 px-3">In</th>
                 <th className="py-2 px-3">Out</th>
                 <th className="py-2 px-3 text-right">Trips</th>
-                <th className="py-2 px-3 text-right">Distance</th>
+                <th className="py-2 px-3 text-right">Distance (road)</th>
                 <th className="py-2 px-3 text-right">Schools</th>
                 <th className="py-2 px-3 text-right">At schools</th>
                 <th className="py-2 px-3 text-right">Working</th>
@@ -267,7 +284,10 @@ export default function FieldTrackingPage() {
                         {r.checkoutMode ? <div className="text-xs text-neutral-500">{r.checkoutMode === 'office' ? 'at office' : 'in field'}</div> : null}
                       </td>
                       <td className="py-2 px-3 text-right">{r.tripCount}</td>
-                      <td className="py-2 px-3 text-right">{(r.distanceKm || 0).toFixed(2)} km</td>
+                      <td className="py-2 px-3 text-right">
+                        {roadKmText(r.distanceKm, r.roadPendingSegments)}
+                        {r.gpsPathKm != null ? <div className="text-xs text-neutral-500">GPS path (info): {Number(r.gpsPathKm).toFixed(2)} km</div> : null}
+                      </td>
                       <td className="py-2 px-3 text-right">{r.schoolCount}</td>
                       <td className="py-2 px-3 text-right">{hours(r.schoolMinutes)}</td>
                       <td className="py-2 px-3 text-right">{hours(r.workingMinutes)}</td>
@@ -333,7 +353,8 @@ export default function FieldTrackingPage() {
                                   </div>
                                 ))}
                                 <div className="text-sm text-neutral-700">
-                                  Total {detail.summary.distanceKm.toFixed(2)} km · travelling {hours(detail.summary.travelMinutes)} · at schools{' '}
+                                  Total {roadKmText(detail.summary.distanceKm, detail.summary.roadPendingSegments)} road
+                                  {detail.summary.gpsPathKm != null ? ` (GPS path (info): ${Number(detail.summary.gpsPathKm).toFixed(2)} km)` : ''} · travelling {hours(detail.summary.travelMinutes)} · at schools{' '}
                                   {hours(detail.summary.schoolMinutes)} · working {hours(detail.summary.workingMinutes)}
                                 </div>
                               </div>
@@ -351,7 +372,7 @@ export default function FieldTrackingPage() {
                                     trip ? (
                                       <div key={trip._id} className="rounded border bg-white p-3 text-sm">
                                         🛵 Trip {trip.sequence || ''} ({trip.vehicle}) · {time(trip.startedAt)} – {trip.endedAt ? time(trip.endedAt) : 'running'} ·{' '}
-                                        {(trip.distanceKm || 0).toFixed(2)} km ·{' '}
+                                        GPS path (info) {(trip.distanceKm || 0).toFixed(2)} km ·{' '}
                                         <MapLink lat={trip.startPoint?.latitude} lng={trip.startPoint?.longitude} label="Start" />{' '}
                                         <MapLink lat={trip.endPoint?.latitude} lng={trip.endPoint?.longitude} label="End" />
                                       </div>

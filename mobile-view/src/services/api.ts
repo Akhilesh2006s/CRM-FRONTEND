@@ -90,7 +90,8 @@ export function onSessionRevoked(handler: ((message: string) => void) | null) {
   sessionRevokedHandler = handler;
 }
 axios.interceptors.response.use(undefined, (error) => {
-  if (error?.response?.status === 401 && error.response?.data?.code === 'SESSION_REVOKED' && sessionRevokedHandler) {
+  const endCode = error?.response?.data?.code;
+  if (error?.response?.status === 401 && (endCode === 'SESSION_REVOKED' || endCode === 'ACCOUNT_INACTIVE') && sessionRevokedHandler) {
     sessionRevokedHandler(String(error.response.data.message || 'You were signed out.'));
   }
   return Promise.reject(error);

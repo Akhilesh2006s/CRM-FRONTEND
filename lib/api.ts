@@ -210,6 +210,49 @@ export function openUploadUrl(url: string | null | undefined): void {
   })
 }
 
+/**
+ * AUTH-01 (one active session): the server answers 401 SESSION_REVOKED when this account signed in on another
+ * device (or the password / device was reset), and 401 ACCOUNT_INACTIVE for a deactivated account. Sign this
+ * browser out and go to the login page, with the same wording as the app.
+ */
+const SESSION_END_CODES = ["SESSION_REVOKED", "ACCOUNT_INACTIVE"]
+let sessionEndShown = false
+export function handleSessionEnded(code: string | undefined, message?: string): boolean {
+  if (typeof window === "undefined" || !code || !SESSION_END_CODES.includes(code)) return false
+  if (sessionEndShown) return true
+  sessionEndShown = true
+  try {
+    localStorage.removeItem("authToken")
+    localStorage.removeItem("authUser")
+  } catch (_) {}
+  const text =
+    code === "SESSION_REVOKED"
+      ? message || "You were signed out because your account signed in on another device. Log in again."
+      : message || "Your account is inactive. Contact HR or Admin."
+  try {
+    window.alert(text)
+  } catch (_) {}
+  window.location.href = "/auth/login"
+  return true
+}
+
+// Pages that call fetch() directly (not apiRequest) get the same handling.
+if (typeof window !== "undefined" && !(window as any).__sessionEndFetchPatched) {
+  ;(window as any).__sessionEndFetchPatched = true
+  const originalFetch = window.fetch.bind(window)
+  window.fetch = async (...args: Parameters<typeof fetch>) => {
+    const res = await originalFetch(...args)
+    if (res.status === 401) {
+      res
+        .clone()
+        .json()
+        .then((data: any) => handleSessionEnded(data?.code, data?.message))
+        .catch(() => {})
+    }
+    return res
+  }
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {}
@@ -240,6 +283,7 @@ export async function apiRequest<T>(
       let details = null;
       try {
         const data = await res.json();
+        if (res.status === 401) handleSessionEnded(data?.code, data?.message);
         message = data?.error || data?.message || message;
         details = data?.details || null;
         if (Array.isArray(data?.shortages)) {
