@@ -8,7 +8,7 @@ import {
   Modal,
   Platform,
 } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateTimePicker from '../../ui/SafeDateTimePicker';
 import { colors } from '../../theme/colors';
 import { apiService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';

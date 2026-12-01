@@ -1,7 +1,7 @@
 /** Mirrors web components/clients/ContractEditor.tsx: Admins set length + start; end follows. */
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform, Alert } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateTimePicker from '../../ui/SafeDateTimePicker';
 import { apiService } from '../../services/api';
 import { colors, radii } from '../../theme/colors';
 import { WebButton, WebLabel, WebSelect } from '../../ui/WebPrimitives';

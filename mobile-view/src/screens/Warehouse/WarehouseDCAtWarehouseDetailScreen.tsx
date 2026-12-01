@@ -14,7 +14,7 @@ import {
   Platform,
   ActivityIndicator,
 } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateTimePicker from '../../ui/SafeDateTimePicker';
 import { Picker } from '@react-native-picker/picker';
 import { colors } from '../../theme/colors';
 import ScreenShell from '../../ui/ScreenShell';

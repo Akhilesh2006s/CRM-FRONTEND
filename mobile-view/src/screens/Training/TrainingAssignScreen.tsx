@@ -11,7 +11,7 @@ import {
   TouchableOpacity,
   Share,
 } from 'react-native';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DateTimePicker from '../../ui/SafeDateTimePicker';
 import { documentDirectory, writeAsStringAsync } from 'expo-file-system/legacy';
 import { colors } from '../../theme/colors';
 import { apiService } from '../../services/api';
