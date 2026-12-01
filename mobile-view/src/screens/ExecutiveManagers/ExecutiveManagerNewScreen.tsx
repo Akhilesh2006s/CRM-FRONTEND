@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import TemporaryPasswordModal, { type TemporaryPasswordInfo } from '../../components/TemporaryPasswordModal';
 import { Text, StyleSheet, Alert } from 'react-native';
 import { colors } from '../../theme/colors';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
@@ -22,6 +23,8 @@ export default function ExecutiveManagerNewScreen({ navigation }: any) {
     setErrorMessage(null);
   };
 
+  // No default passwords (V1.2): a generated temporary password is shown once.
+  const [tempPassword, setTempPassword] = useState<TemporaryPasswordInfo | null>(null);
   const handleSubmit = async () => {
     if (!form.name.trim() || !form.email.trim()) {
       setErrorMessage('Full name and email are required');
@@ -35,16 +38,21 @@ export default function ExecutiveManagerNewScreen({ navigation }: any) {
     setSubmitting(true);
     setErrorMessage(null);
     try {
-      await apiService.post('/executive-managers/create', {
+      const created: any = await apiService.post('/executive-managers/create', {
         name: form.name.trim(),
         email: form.email.trim(),
         password: form.password.trim() || undefined,
         phone: form.phone.trim() || undefined,
         department: form.department.trim() || undefined,
       });
-      Alert.alert('Success', 'Executive Manager created successfully', [
-        { text: 'OK', onPress: () => navigation.goBack() },
-      ]);
+      if (created?.temporaryPassword) {
+        // Shown once; leave the screen when it is closed.
+        setTempPassword({ name: created.name || form.name.trim(), password: created.temporaryPassword });
+      } else {
+        Alert.alert('Success', 'Zonal Manager created successfully', [
+          { text: 'OK', onPress: () => navigation.goBack() },
+        ]);
+      }
     } catch (error: any) {
       setErrorMessage(error.message || 'Failed to create Executive Manager');
     } finally {
@@ -95,7 +103,7 @@ export default function ExecutiveManagerNewScreen({ navigation }: any) {
           onChangeText={(v) => setField('password', v)}
           secureTextEntry
         />
-        <Text style={styles.help}>Leave empty to use the default: Password123</Text>
+        <Text style={styles.help}>Leave blank to generate a temporary password</Text>
       </PageSection>
       <WebButton
         title={submitting ? 'Creating…' : 'Create Manager'}
@@ -104,6 +112,13 @@ export default function ExecutiveManagerNewScreen({ navigation }: any) {
         disabled={submitting}
       />
       <WebButton title="Cancel" variant="outline" onPress={() => navigation.goBack()} />
+      <TemporaryPasswordModal
+        info={tempPassword}
+        onClose={() => {
+          setTempPassword(null);
+          navigation.goBack();
+        }}
+      />
     </ScreenShell>
   );
 }

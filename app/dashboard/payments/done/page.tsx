@@ -274,14 +274,14 @@ export default function PaymentsDonePage() {
       {balances.length > 0 && (
         <Card className="p-4">
           <h2 className="text-lg font-semibold text-neutral-900 mb-1">School Balances</h2>
-          <p className="text-xs text-neutral-500 mb-3">Order total, approved payments and what is still due for each school. Open School payments for every year&apos;s details.</p>
+          <p className="text-xs text-neutral-500 mb-3">Billable total (order total minus BDE returns), approved payments and what is still due for each school. Open School payments for every year&apos;s details.</p>
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>School Name</TableHead>
                   <TableHead>School Code</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead className="text-right">Billable</TableHead>
                   <TableHead className="text-right">Paid</TableHead>
                   <TableHead className="text-right">Balance</TableHead>
                   <TableHead>By year</TableHead>

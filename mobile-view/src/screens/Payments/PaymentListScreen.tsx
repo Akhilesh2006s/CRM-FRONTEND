@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 import { useAuth } from '../../context/AuthContext';
 import { apiService } from '../../services/api';
+import { captureSubmitGps } from '../../services/location';
+import { showAlert } from '../../utils/showAlert';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
 import { Card, CardTitle, InfoRow, ChipRow, EmptyState, toneFor } from '../../ui/Kit';
 import { WebInput, WebButton, WebLabel } from '../../ui/WebPrimitives';
@@ -68,7 +70,11 @@ export default function PaymentListScreen({ navigation }: any) {
 
     setSubmitting(true);
     try {
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) showAlert('Location', gpsWarning);
       await apiService.post('/payments/create', {
+        gps,
         schoolCode,
         customerName,
         mobileNumber,

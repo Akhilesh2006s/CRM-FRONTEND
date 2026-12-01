@@ -140,10 +140,10 @@ export default function PaymentDoneScreen({ navigation }: any) {
       </View>
 
       {filteredBalances.length > 0 && (
-        <PageSection title="School Balances" description="Order total, approved and still due per school. Tap School payments for every year.">
+        <PageSection title="School Balances" description="Billable (order total minus BDE returns), approved and still due per school. Tap School payments for every year.">
           <View style={styles.balHead}>
             <Text style={[styles.balTh, { flex: 2 }]}>School</Text>
-            <Text style={styles.balTh}>Total</Text>
+            <Text style={styles.balTh}>Billable</Text>
             <Text style={styles.balTh}>Paid</Text>
             <Text style={styles.balTh}>Balance</Text>
           </View>

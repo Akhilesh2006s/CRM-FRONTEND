@@ -22,6 +22,8 @@ import * as ImagePicker from 'expo-image-picker';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { colors } from '../../theme/colors';
 import { apiService, getApiUrl } from '../../services/api';
+import { captureSubmitGps } from '../../services/location';
+import { showAlert } from '../../utils/showAlert';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
 import { WebInput, WebSelect, WebButton, WebLabel } from '../../ui/WebPrimitives';
 import { Card, CardTitle, InfoRow, ActionRow, EmptyState } from '../../ui/Kit';
@@ -367,11 +369,18 @@ export default function StockReturnAddScreen({ navigation, route }: any) {
     };
     setBusy(target === 'Draft' ? 'draft' : 'submit');
     try {
+      let sendBody: any = body;
+      if (target === 'Submitted') {
+        // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+        const { gps, warning: gpsWarning } = await captureSubmitGps();
+        if (gpsWarning) showAlert('Location', gpsWarning);
+        sendBody = { ...body, gps };
+      }
       let saved: any;
       if (returnDocId) {
-        saved = await apiService.put(`/stock-returns/${returnDocId}`, body);
+        saved = await apiService.put(`/stock-returns/${returnDocId}`, sendBody);
       } else {
-        saved = await apiService.post('/stock-returns/executive', body);
+        saved = await apiService.post('/stock-returns/executive', sendBody);
         const newId = saved?._id || saved?.data?._id || saved?.return?._id;
         if (newId) setReturnDocId(String(newId));
       }

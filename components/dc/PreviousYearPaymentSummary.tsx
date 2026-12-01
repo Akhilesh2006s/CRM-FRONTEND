@@ -9,6 +9,8 @@ export type PreviousYearSummary = {
   currentYear: string
   isRenewal: boolean
   billed: number
+  /** billed minus BDE returns (credit notes), RET-07 */
+  billable?: number
   paid: number
   creditNotes: number
   netPaid: number
@@ -34,7 +36,7 @@ const inr = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN', { maximu
 export function previousYearLine(s: PreviousYearSummary | null): string {
   if (!s) return ''
   if (!s.isRenewal) return `Previous year (${s.previousYear}): no deal — new school`
-  return `Previous year (${s.previousYear}): billed ${inr(s.billed)}, paid ${inr(s.netPaid)}${s.pct === null ? '' : ` (${s.pct}%)`}`
+  return `Previous year (${s.previousYear}): billable ${inr(s.billable ?? s.billed)}, paid ${inr(s.netPaid)}${s.pct === null ? '' : ` (${s.pct}%)`}`
 }
 
 export function PreviousYearPaymentSummary({ dcId, compact = false }: { dcId: string; compact?: boolean }) {
@@ -66,7 +68,7 @@ export function PreviousYearPaymentSummary({ dcId, compact = false }: { dcId: st
           </button>
           {open && (
             <span className="block mt-2 text-xs font-normal text-gray-800 border rounded p-2 bg-gray-50">
-              <span className="block">Paid (approved): {inr(data.paid)} · Credit notes: {inr(data.creditNotes)} · Net paid: {inr(data.netPaid)}</span>
+              <span className="block">Billed: {inr(data.billed)} · Returns (credit notes): {inr(data.creditNotes)} · Billable: {inr(data.billable ?? data.billed)} · Paid (approved): {inr(data.paid)}</span>
               <span className="block">Pending / on hold: {inr(data.pendingAmount)} · Balance: {inr(data.balance)}</span>
               {data.payments.length > 0 ? (
                 <span className="block mt-1">

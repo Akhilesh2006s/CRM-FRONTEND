@@ -19,6 +19,7 @@ import {
 } from '@/lib/sampleRequestFields'
 import { Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { sanitizePhoneInput, validatePhoneDigits } from '@/lib/phone'
 
 type ProductRow = SampleProductLine & { id: string }
@@ -191,9 +192,13 @@ export default function SampleRequestForm({ onSuccess }: Props) {
 
     setSubmitting(true)
     try {
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps()
+      if (gpsWarning) toast.warning(gpsWarning)
       await apiRequest('/sample-requests', {
         method: 'POST',
         body: JSON.stringify({
+          gps,
           purpose,
           extraBoxes: boxes,
           school_name: schoolName.trim(),

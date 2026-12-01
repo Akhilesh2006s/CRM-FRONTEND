@@ -1,4 +1,5 @@
 import React, { useState, useCallback } from 'react';
+import TemporaryPasswordModal, { type TemporaryPasswordInfo } from '../../components/TemporaryPasswordModal';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, RefreshControl } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { colors } from '../../theme/colors';
@@ -53,15 +54,18 @@ export default function EmployeesActiveScreen({ navigation }: any) {
     loadData();
   };
 
+  // No default passwords (V1.2): a generated temporary password is shown once.
+  const [tempPassword, setTempPassword] = useState<TemporaryPasswordInfo | null>(null);
   const resetPassword = (id: string, name: string) => {
     showConfirm(
       'Reset Password',
-      `Reset password for ${name} to "Password123"?`,
+      `Reset the password for ${name}? A new temporary password is shown once.`,
       async () => {
         try {
           setBusyId(id);
-          await apiService.put(`/employees/${id}/reset-password`, {});
-          showAlert('Success', `Password reset to Password123 for ${name}`);
+          const res: any = await apiService.put(`/employees/${id}/reset-password`, {});
+          if (res?.temporaryPassword) setTempPassword({ name, password: res.temporaryPassword });
+          else showAlert('Success', `Password reset for ${name}`);
           loadData();
         } catch (e: any) {
           showAlert('Error', e?.message || 'Failed to reset password');
@@ -213,6 +217,7 @@ export default function EmployeesActiveScreen({ navigation }: any) {
           ))
         )}
       </ScrollView>
+      <TemporaryPasswordModal info={tempPassword} onClose={() => setTempPassword(null)} />
     </ScreenShell>
   );
 }

@@ -11,6 +11,8 @@ import { apiRequest } from '@/lib/api'
 type YearRow = {
   year: string
   billed: number
+  /** billed minus BDE returns (credit notes), RET-07 */
+  billable?: number
   paid: number
   creditNotes: number
   pending: number
@@ -75,7 +77,7 @@ export default function SchoolPaymentsPage() {
             <div className="text-sm text-neutral-700 flex flex-wrap gap-3">
               <span>Billed: <strong>{inr(y.billed)}</strong></span>
               <span>Paid: <strong className="text-green-700">{inr(y.netPaid)}</strong>{y.pct !== null ? ` (${y.pct}%)` : ''}</span>
-              {y.creditNotes !== 0 && <span>Credit notes: {inr(y.creditNotes)}</span>}
+              {y.creditNotes !== 0 && <span>Returns (credit notes): {inr(y.creditNotes)} · Billable: <strong>{inr(y.billable ?? y.billed)}</strong></span>}
               {y.pending > 0 && <span>Pending / hold: {inr(y.pending)}</span>}
               <span>Balance: <strong className={y.balance > 0 ? 'text-red-600' : 'text-green-700'}>{inr(y.balance)}</strong></span>
             </div>

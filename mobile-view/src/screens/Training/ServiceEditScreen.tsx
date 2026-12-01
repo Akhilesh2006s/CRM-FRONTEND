@@ -19,6 +19,7 @@ import ScreenShell, { PageSection } from '../../ui/ScreenShell';
 import { InfoRow } from '../../ui/Kit';
 import { WebInput, WebButton, WebSelect, WebLabel } from '../../ui/WebPrimitives';
 import { apiService, getApiUrl } from '../../services/api';
+import { captureSubmitGps } from '../../services/location';
 import { openFeedbackFile } from '../../lib/feedbackFile';
 import { prepareFeedbackUpload } from '../../utils/prepareFeedbackUpload';
 import { showAlert } from '../../utils/showAlert';
@@ -168,6 +169,10 @@ export default function ServiceEditScreen({ navigation, route }: any) {
         formData.append('feedback', prepared.blobOrFile as any);
       }
 
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) showAlert('Location', gpsWarning);
+      formData.append('gps', JSON.stringify(gps));
       const res = await apiService.upload(`/services/${id}/upload-feedback`, formData);
       const uploaded = extractFeedbackUrl(res);
       if (!uploaded) {

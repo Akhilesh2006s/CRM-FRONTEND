@@ -6,6 +6,7 @@ import { WebInput, WebButton, WebSelect, WebLabel } from '../../ui/WebPrimitives
 import { Card, CardTitle, InfoRow, ActionRow, EmptyState, ChipRow, SectionTitle, toneFor } from '../../ui/Kit';
 import { Act } from '../../components/dc/DcUi';
 import { apiService } from '../../services/api';
+import { captureSubmitGps } from '../../services/location';
 import { useAuth } from '../../context/AuthContext';
 import { useDcCatalog } from '../../hooks/useDcCatalog';
 
@@ -135,7 +136,10 @@ export default function DCEmpScreen({ navigation }: any) {
     setSubmitting(true);
     try {
       // issue_key: a retry of the same submission returns the first kit (no second stock deduction).
-      await apiService.post('/emp-dc/create', { ...form, products, issue_key: issueKeyRef.current });
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) Alert.alert('Location', gpsWarning);
+      await apiService.post('/emp-dc/create', { ...form, products, issue_key: issueKeyRef.current, gps });
       issueKeyRef.current = `kit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       Alert.alert('Success', 'Employee kit created — stock deducted');
       setForm({ employee_id: '', kit_type: 'Sales', distribution_date: '', expected_return_date: '' });

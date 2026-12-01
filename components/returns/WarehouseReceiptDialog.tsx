@@ -13,6 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { dcCodeOf, sentOf, StatusBadge, type ReturnDoc } from './ReturnsTable'
 
 type Props = {
@@ -79,7 +80,14 @@ export function WarehouseReceiptDialog({ returnId, base, onClose, onDone }: Prop
   const run = async (path: string, body: object, ok: string) => {
     setBusy(true)
     try {
-      await apiRequest(`/stock-returns/${doc!._id}/${path}`, { method: 'PUT', body: JSON.stringify(body) })
+      let send: object = body
+      if (path === 'warehouse-verify') {
+        // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+        const { gps, warning: gpsWarning } = await captureSubmitGps()
+        if (gpsWarning) toast.warning(gpsWarning)
+        send = { ...body, gps }
+      }
+      await apiRequest(`/stock-returns/${doc!._id}/${path}`, { method: 'PUT', body: JSON.stringify(send) })
       toast.success(ok)
       onDone()
       onClose()

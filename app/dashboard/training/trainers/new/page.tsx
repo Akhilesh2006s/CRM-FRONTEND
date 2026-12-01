@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef, useMemo } from 'react'
+import { TemporaryPasswordDialog, type TemporaryPasswordInfo } from '@/components/auth/TemporaryPasswordDialog'
 import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -148,6 +149,8 @@ export default function AddTrainerPage() {
     }
   }, [])
 
+  // No default passwords (V1.2): the generated temporary password is shown once.
+  const [tempPassword, setTempPassword] = useState<TemporaryPasswordInfo | null>(null)
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const contactCheck = validateTrainerContactFields({
@@ -185,7 +188,7 @@ export default function AddTrainerPage() {
     }
     setSubmitting(true)
     try {
-      await apiRequest('/trainers/create', {
+      const created = await apiRequest<{ name?: string; temporaryPassword?: string }>('/trainers/create', {
         method: 'POST',
         body: JSON.stringify({
           ...form,
@@ -195,7 +198,8 @@ export default function AddTrainerPage() {
         }),
       })
       toast.success('Trainer created successfully!')
-      router.push('/dashboard/training/trainers/active')
+      if (created?.temporaryPassword) setTempPassword({ name: created.name || form.name || 'the trainer', password: created.temporaryPassword })
+      else router.push('/dashboard/training/trainers/active')
     } catch (e: any) {
       const msg = e?.message || 'Failed to create trainer'
       if (msg.toLowerCase().includes('mobile') || msg.toLowerCase().includes('already exists')) {
@@ -454,6 +458,13 @@ export default function AddTrainerPage() {
           </div>
         </form>
       </Card>
+      <TemporaryPasswordDialog
+        info={tempPassword}
+        onClose={() => {
+          setTempPassword(null)
+          router.push('/dashboard/training/trainers/active')
+        }}
+      />
     </div>
   )
 }

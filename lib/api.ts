@@ -175,6 +175,41 @@ export function poFileApiUrl(poPathOrUrl: string | null | undefined): string | n
   return apiUrl(`/api/dc/po-file?path=${encodeURIComponent(pathParam)}`);
 }
 
+/**
+ * V1.2: uploaded files are private. API responses carry short-lived signed links
+ * (/uploads/...?exp=..&sig=..); when the link we hold has expired (page open for a long
+ * time) or was never signed, ask the API for a fresh one (it checks access to the record).
+ */
+export async function freshUploadUrl(url: string | null | undefined): Promise<string> {
+  const resolved = resolveUploadUrl(url)
+  if (!resolved || resolved.startsWith("data:") || resolved.startsWith("blob:") || !resolved.includes("/uploads/")) {
+    return resolved
+  }
+  const exp = Number((/[?&]exp=(\d+)/.exec(resolved) || [])[1] || 0)
+  if (exp && exp * 1000 > Date.now() + 30_000) return resolved
+  try {
+    const data = await apiRequest<{ url: string }>(`/files/sign?path=${encodeURIComponent(String(url))}`)
+    return data?.url ? resolveUploadUrl(data.url) : resolved
+  } catch {
+    return resolved
+  }
+}
+
+/** Open an uploaded file in a new tab with a link that is still valid. */
+export function openUploadUrl(url: string | null | undefined): void {
+  if (typeof window === "undefined") return
+  // Open the tab now (inside the click) so pop-up blockers allow it, then point it at the file.
+  const win = window.open("about:blank", "_blank")
+  void freshUploadUrl(url).then((href) => {
+    if (!href) {
+      win?.close()
+      return
+    }
+    if (win) win.location.href = href
+    else window.open(href, "_blank")
+  })
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestInit = {}

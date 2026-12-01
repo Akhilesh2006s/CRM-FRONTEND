@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Modal, Image, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radii, spacing } from '../../theme/colors';
-import { resolveUploadUrl, isPdfUrl, isImageUrl } from '../../lib/expenseFiles';
+import { resolveUploadUrl, isPdfUrl, isImageUrl, freshUploadUrl } from '../../lib/expenseFiles';
 
 let WebView: any = null;
 try {
@@ -45,7 +45,7 @@ export function ExpenseBillModal({
         return <WebView source={{ uri }} style={styles.fill} startInLoadingState />;
       }
       return (
-        <TouchableOpacity style={styles.openBtn} onPress={() => Linking.openURL(href).catch(() => {})}>
+        <TouchableOpacity style={styles.openBtn} onPress={() => void freshUploadUrl(url).then((u) => Linking.openURL(u || href).catch(() => {}))}>
           <Text style={styles.openBtnText}>Open PDF</Text>
         </TouchableOpacity>
       );

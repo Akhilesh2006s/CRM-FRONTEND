@@ -8,6 +8,8 @@ type Summary = {
   previousYear: string;
   isRenewal: boolean;
   billed: number;
+  /** billed minus BDE returns (credit notes), RET-07 */
+  billable?: number;
   paid: number;
   creditNotes: number;
   netPaid: number;
@@ -22,7 +24,7 @@ const inr = (n: number) => `₹${Number(n || 0).toLocaleString('en-IN', { maximu
 export function previousYearLine(s: Summary | null): string {
   if (!s) return '';
   if (!s.isRenewal) return `Previous year (${s.previousYear}): no deal — new school`;
-  return `Previous year (${s.previousYear}): billed ${inr(s.billed)}, paid ${inr(s.netPaid)}${s.pct === null ? '' : ` (${s.pct}%)`}`;
+  return `Previous year (${s.previousYear}): billable ${inr(s.billable ?? s.billed)}, paid ${inr(s.netPaid)}${s.pct === null ? '' : ` (${s.pct}%)`}`;
 }
 
 export default function PreviousYearPaymentSummary({ dcId }: { dcId: string }) {
@@ -54,7 +56,7 @@ export default function PreviousYearPaymentSummary({ dcId }: { dcId: string }) {
       )}
       {open && (
         <View style={styles.breakdown}>
-          <Text style={styles.small}>Paid (approved): {inr(data.paid)} · Credit notes: {inr(data.creditNotes)} · Net paid: {inr(data.netPaid)}</Text>
+          <Text style={styles.small}>Billed: {inr(data.billed)} · Returns (credit notes): {inr(data.creditNotes)} · Billable: {inr(data.billable ?? data.billed)} · Paid (approved): {inr(data.paid)}</Text>
           <Text style={styles.small}>Pending / on hold: {inr(data.pendingAmount)} · Balance: {inr(data.balance)}</Text>
           {data.payments.length ? data.payments.map((p) => (
             <Text key={p._id} style={styles.small}>

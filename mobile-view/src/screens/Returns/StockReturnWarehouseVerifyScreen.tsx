@@ -11,6 +11,8 @@ import ScreenShell, { PageSection } from '../../ui/ScreenShell';
 import { WebInput, WebButton, WebLabel, WebSelect } from '../../ui/WebPrimitives';
 import { Card, CardTitle, InfoRow, ActionRow, EmptyState } from '../../ui/Kit';
 import { apiService } from '../../services/api';
+import { captureSubmitGps } from '../../services/location';
+import { showAlert } from '../../utils/showAlert';
 import { useAuth } from '../../context/AuthContext';
 import { returnStatusLabel, returnStatusColor } from '../../utils/returnStatus';
 
@@ -169,7 +171,10 @@ export default function StockReturnWarehouseVerifyScreen({ navigation, route }: 
     }
     setBusy('submit');
     try {
-      await apiService.put(`/stock-returns/${detail._id}/warehouse-verify`, payload(false));
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) showAlert('Location', gpsWarning);
+      await apiService.put(`/stock-returns/${detail._id}/warehouse-verify`, { ...payload(false), gps });
       notify('Receipt submitted', 'The return is now with Admin for review.', () => navigation.goBack());
     } catch (e: any) {
       notify('Error', errMsg(e, 'Failed to submit receipt'));

@@ -1,14 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Linking, Image, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Linking, Image, ActivityIndicator, Modal, ScrollView, Alert } from 'react-native';
 import { attendanceBadge, attendanceTone } from '../../utils/attendanceStatus';
 import { colors } from '../../theme/colors';
 import { Card, CardTitle, InfoRow, ActionRow, EmptyState } from '../../ui/Kit';
-import { WebLabel } from '../../ui/WebPrimitives';
+import { WebLabel, WebInput, WebSelect, WebButton } from '../../ui/WebPrimitives';
 import ScreenShell from '../../ui/ScreenShell';
 import MessageBanner from '../../components/MessageBanner';
 import { attendanceReasonLabel } from '../../components/AttendanceCard';
 import { apiService } from '../../services/api';
 import DateField from '../../ui/DateField';
+import TimeField from '../../ui/TimeField';
+import { useAuth } from '../../context/AuthContext';
+import { getRoleFlags } from '../../utils/roles';
 
 /** Today's date in India as yyyy-mm-dd. */
 function todayIST() {
@@ -32,8 +35,46 @@ type RosterRow = {
   latitude?: number;
   longitude?: number;
   source?: 'login_selfie' | 'manual';
-  employeeId?: { name?: string; empCode?: string; role?: string; zone?: string } | string;
+  mode?: 'office' | 'field';
+  remarks?: string;
+  /** Closed by the system at midnight (End Day not done). */
+  autoClosed?: boolean;
+  correctedAt?: string;
+  correctionReason?: string;
+  employeeId?: { _id?: string; name?: string; empCode?: string; role?: string; zone?: string } | string;
 };
+
+/** ISO instant -> { day: 'YYYY-MM-DD', time: 'HH:mm' } in India time. */
+function splitIST(v?: string) {
+  if (!v) return { day: '', time: '' };
+  const s = new Date(new Date(v).getTime() + 330 * 60000).toISOString();
+  return { day: s.slice(0, 10), time: s.slice(11, 16) };
+}
+/** India day + time -> ISO instant. */
+const fromIST = (day: string, time: string) => new Date(`${day}T${time || '00:00'}:00+05:30`).toISOString();
+
+type Correction = {
+  row: RosterRow;
+  startDay: string;
+  startTime: string;
+  endDay: string;
+  endTime: string;
+  status: string;
+  mode: string;
+  remarks: string;
+  reason: string;
+};
+
+const STATUS_ITEMS = [
+  { label: 'Counts (no review)', value: 'none' },
+  { label: 'Review pending', value: 'pending' },
+  { label: 'Approved', value: 'approved' },
+  { label: 'Rejected (does not count)', value: 'rejected' },
+];
+const MODE_ITEMS = [
+  { label: 'Office', value: 'office' },
+  { label: 'Field', value: 'field' },
+];
 
 const ROLE_LABELS: Record<string, string> = {
   'Executive Manager': 'Zonal Manager',
@@ -67,6 +108,28 @@ export default function AttendanceRosterScreen() {
   const [day, setDay] = useState(todayIST());
   /** Selfies opened on this screen: photo data URL, 'loading' or 'none'. */
   const [selfies, setSelfies] = useState<Record<string, string>>({});
+  // Spec 5.2: only Admin / Super Admin correct attendance (never their own); others only view. Same as web.
+  const { user } = useAuth();
+  const canCorrect = getRoleFlags(user as any).isAdmin || Boolean((user as any)?.isSuperAdmin);
+  const [correction, setCorrection] = useState<Correction | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+
+  const openCorrection = (row: RosterRow) => {
+    const s = splitIST(row.startTime);
+    const e = splitIST(row.endTime);
+    setCorrection({
+      row,
+      startDay: s.day,
+      startTime: s.time,
+      endDay: e.day,
+      endTime: e.time,
+      status: row.reviewStatus || 'none',
+      mode: row.mode || 'field',
+      remarks: row.remarks || '',
+      reason: '',
+    });
+  };
 
   const toggleSelfie = async (id: string) => {
     if (selfies[id]) {
@@ -103,6 +166,38 @@ export default function AttendanceRosterScreen() {
     load();
   }, [load]);
 
+  const saveCorrection = async () => {
+    if (!correction) return;
+    if (correction.reason.trim().length < 5) {
+      Alert.alert('Correct attendance', 'Enter the reason for the correction (at least 5 characters).');
+      return;
+    }
+    const r = correction.row;
+    const s0 = splitIST(r.startTime);
+    const e0 = splitIST(r.endTime);
+    const body: Record<string, unknown> = { reason: correction.reason.trim() };
+    if (correction.startDay && (correction.startDay !== s0.day || correction.startTime !== s0.time)) {
+      body.startTime = fromIST(correction.startDay, correction.startTime);
+    }
+    if (correction.endDay && correction.endTime && (correction.endDay !== e0.day || correction.endTime !== e0.time)) {
+      body.endTime = fromIST(correction.endDay, correction.endTime);
+    }
+    if (correction.status !== (r.reviewStatus || 'none')) body.status = correction.status;
+    if (correction.mode !== (r.mode || 'field')) body.mode = correction.mode;
+    if (correction.remarks !== (r.remarks || '')) body.remarks = correction.remarks;
+    setSaving(true);
+    try {
+      await apiService.put(`/attendance/${r._id}/correct`, body);
+      setNotice('Attendance corrected');
+      setCorrection(null);
+      load();
+    } catch (e: any) {
+      Alert.alert('Correct attendance', e?.response?.data?.message || e?.message || 'Could not correct attendance');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
     <ScreenShell
       title="Team Attendance"
@@ -119,6 +214,7 @@ export default function AttendanceRosterScreen() {
         <DateField value={day} onChange={(v) => setDay(v || todayIST())} maximumDate={new Date()} />
       </Card>
       {error ? <MessageBanner type="error" message={error} onDismiss={() => setError('')} /> : null}
+      {notice ? <MessageBanner type="success" message={notice} onDismiss={() => setNotice('')} /> : null}
       {!error && rows.length === 0 ? <EmptyState icon="🕒" title="No attendance" message="No records for this day." /> : null}
       {rows.map((row) => {
         const employee = typeof row.employeeId === 'object' && row.employeeId ? row.employeeId : null;
@@ -142,6 +238,10 @@ export default function AttendanceRosterScreen() {
             <InfoRow label="End" value={when(row.endTime)} />
             <InfoRow label="Location" value={location} />
             <InfoRow label="Reason" value={attendanceReasonLabel(row.attendanceReason)} />
+            {row.autoClosed ? <Text style={styles.autoClosed}>Auto-closed at midnight</Text> : null}
+            {row.correctedAt ? (
+              <Text style={styles.corrected}>Corrected{row.correctionReason ? `: ${row.correctionReason}` : ''}</Text>
+            ) : null}
             {selfies[row._id] === 'loading' ? <ActivityIndicator style={{ marginTop: 8 }} /> : null}
             {selfies[row._id] === 'none' ? <Text style={styles.meta}>No photo saved for this check-in.</Text> : null}
             {selfies[row._id] && !['loading', 'none'].includes(selfies[row._id]) ? (
@@ -162,10 +262,52 @@ export default function AttendanceRosterScreen() {
                   <Text style={styles.link}>Map</Text>
                 </TouchableOpacity>
               ) : null}
+              {canCorrect ? (
+                employee?._id && String(employee._id) === String((user as any)?._id) ? (
+                  <Text style={styles.meta}>Own record</Text>
+                ) : (
+                  <TouchableOpacity style={styles.action} onPress={() => openCorrection(row)}>
+                    <Text style={styles.link}>Correct</Text>
+                  </TouchableOpacity>
+                )
+              ) : null}
             </ActionRow>
           </Card>
         );
       })}
+      <Modal visible={!!correction} transparent animationType="slide" onRequestClose={() => setCorrection(null)}>
+        <View style={styles.backdrop}>
+          <View style={styles.sheet}>
+            <ScrollView keyboardShouldPersistTaps="handled">
+              <Text style={styles.sheetTitle}>Correct attendance</Text>
+              <Text style={styles.meta}>
+                {correction && typeof correction.row.employeeId === 'object' ? correction.row.employeeId?.name : ''} · India time. The
+                change and the reason are recorded in the audit log.
+              </Text>
+              {correction ? (
+                <View style={{ marginTop: 12 }}>
+                  <WebLabel>Check in</WebLabel>
+                  <DateField value={correction.startDay} onChange={(v) => setCorrection({ ...correction, startDay: v })} maximumDate={new Date()} />
+                  <TimeField value={correction.startTime} onChange={(v) => setCorrection({ ...correction, startTime: v })} />
+                  <WebLabel>Check out</WebLabel>
+                  <DateField value={correction.endDay} onChange={(v) => setCorrection({ ...correction, endDay: v })} maximumDate={new Date()} />
+                  <TimeField value={correction.endTime} onChange={(v) => setCorrection({ ...correction, endTime: v })} />
+                  <WebSelect label="Status" value={correction.status} onValueChange={(v) => setCorrection({ ...correction, status: v })} items={STATUS_ITEMS} />
+                  <WebSelect label="Mode" value={correction.mode} onValueChange={(v) => setCorrection({ ...correction, mode: v })} items={MODE_ITEMS} />
+                  <WebLabel>Remarks</WebLabel>
+                  <WebInput value={correction.remarks} onChangeText={(v) => setCorrection({ ...correction, remarks: v })} />
+                  <WebLabel>Reason for correction *</WebLabel>
+                  <WebInput value={correction.reason} onChangeText={(v) => setCorrection({ ...correction, reason: v })} />
+                  <View style={styles.sheetButtons}>
+                    <WebButton title="Cancel" variant="outline" onPress={() => setCorrection(null)} />
+                    <WebButton title={saving ? 'Saving…' : 'Save correction'} onPress={() => void saveCorrection()} disabled={saving} />
+                  </View>
+                </View>
+              ) : null}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </ScreenShell>
   );
 }
@@ -182,4 +324,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.backgroundLight,
   },
   link: { fontSize: 14, fontWeight: '600', color: colors.primaryDark },
+  autoClosed: { fontSize: 12, color: '#B45309', marginTop: 6 },
+  corrected: { fontSize: 12, color: '#0369A1', marginTop: 4 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.45)', justifyContent: 'flex-end' },
+  sheet: { maxHeight: '90%', backgroundColor: colors.backgroundLight, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 16 },
+  sheetTitle: { fontSize: 18, fontWeight: '700', color: colors.textPrimary },
+  sheetButtons: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 12 },
 });

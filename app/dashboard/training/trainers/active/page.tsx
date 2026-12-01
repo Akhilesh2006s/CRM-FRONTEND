@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useMemo } from 'react'
+import { TemporaryPasswordDialog, type TemporaryPasswordInfo } from '@/components/auth/TemporaryPasswordDialog'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -94,12 +95,14 @@ export default function ActiveTrainersPage() {
     return sorted
   }, [items, sortBy, sortOrder, filters.product])
 
+  const [tempPassword, setTempPassword] = useState<TemporaryPasswordInfo | null>(null)
   const resetPassword = async (id: string) => {
     if (!confirm("Reset this trainer's password? A new temporary password is shown once.")) return
     try {
       const res = await apiRequest<{ temporaryPassword?: string }>(`/trainers/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({}) })
       // Shown once: share it with the trainer.
-      window.prompt('Temporary password (shown once). Copy it and share it with the trainer:', res?.temporaryPassword || '')
+      const trainerName = items.find((t: any) => t._id === id)?.name || 'the trainer'
+      if (res?.temporaryPassword) setTempPassword({ name: trainerName, password: res.temporaryPassword })
       toast.success('Password reset')
     } catch (e: any) {
       toast.error(e?.message || 'Failed to reset password')
@@ -240,6 +243,7 @@ export default function ActiveTrainersPage() {
           Showing {sortedItems.length} of {items.length} trainers
         </div>
       )}
+      <TemporaryPasswordDialog info={tempPassword} onClose={() => setTempPassword(null)} />
     </div>
   )
 }

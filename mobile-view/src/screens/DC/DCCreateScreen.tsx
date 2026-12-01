@@ -20,6 +20,8 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { colors } from '../../theme/colors';
 import { typography } from '../../theme/typography';
 import { apiService } from '../../services/api';
+import { captureSubmitGps } from '../../services/location';
+import { showAlert } from '../../utils/showAlert';
 import { phoneDigitsError, sanitizePhoneDigits } from '../../utils/phone';
 import { useAuth } from '../../context/AuthContext';
 import { navigateRoot } from '../../navigation/navigationRef';
@@ -359,7 +361,12 @@ function CreateSaleForm({ navigation }: { navigation: any }) {
       const followUp = form.follow_up_date
         ? new Date(form.follow_up_date + 'T00:00:00Z').toISOString()
         : undefined;
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) showAlert('Location', gpsWarning);
       await apiService.post('/dc-orders/create', {
+        gps,
+        gpsEvent: 'dc_submit',
         school_name: form.school_name.trim(),
         school_code: code,
         school_type: form.school_type || undefined,

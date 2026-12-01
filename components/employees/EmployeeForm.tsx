@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useMemo } from 'react'
+import { TemporaryPasswordDialog, type TemporaryPasswordInfo } from '@/components/auth/TemporaryPasswordDialog'
 import { PayrollDetailsFields, emptyPayrollDetails, payrollDetailsFromEmployee, payrollDetailsPayload, type PayrollDetails } from '@/components/employees/PayrollDetailsFields'
 import { BankDetailsFields, bankDetailsError, bankDetailsFromEmployee, bankDetailsPayload, emptyBankDetails, type BankDetails } from '@/components/employees/BankDetailsFields'
 import { employeeDocHref, employeeDocName, PASSBOOK_ACCEPT, uploadEmployeeDoc } from '@/lib/employeeDocs'
@@ -673,6 +674,8 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
       }
     })
 
+  // No default passwords (V1.2): a generated temporary password is shown once, then we leave the page.
+  const [tempPassword, setTempPassword] = useState<(TemporaryPasswordInfo & { next: string }) | null>(null)
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitting(true)
@@ -1005,19 +1008,23 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
         else router.push('/dashboard/employees/active')
         return
       }
-      await apiRequest('/employees/create', {
+      const created = await apiRequest<{ name?: string; temporaryPassword?: string }>('/employees/create', {
         method: 'POST',
         body: JSON.stringify(payload),
       })
+      let next = '/dashboard/employees/verification'
       if (getCurrentUser()?.role === 'Super Admin') {
         toast.success('Employee added.')
-        router.push('/dashboard/employees/active')
+        next = '/dashboard/employees/active'
       } else if (getCurrentUser()?.role === 'HR Executive' || getCurrentUser()?.role === 'HR Manager') {
         toast.success('Employee saved. Their Vertical Head will complete background verification before HR final approval.')
-        router.push('/dashboard/employees/verification')
       } else {
         toast.success('Employee saved. The Vertical Head must approve before HR final approval.')
-        router.push('/dashboard/employees/verification')
+      }
+      if (created?.temporaryPassword) {
+        setTempPassword({ name: created.name || 'the employee', password: created.temporaryPassword, next })
+      } else {
+        router.push(next)
       }
     } catch (err: any) {
       setError(err?.message || (isEdit ? 'Failed to update employee' : 'Failed to create employee'))
@@ -2070,6 +2077,14 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
           </div>
         </form>
       </Card>
+      <TemporaryPasswordDialog
+        info={tempPassword}
+        onClose={() => {
+          const next = tempPassword?.next
+          setTempPassword(null)
+          if (next) router.push(next)
+        }}
+      />
     </div>
   )
 }

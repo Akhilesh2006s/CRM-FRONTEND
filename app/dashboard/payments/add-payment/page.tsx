@@ -11,6 +11,7 @@ import { apiRequest } from '@/lib/api'
 import { getCurrentUser } from '@/lib/auth'
 import { displayClientSchoolCode, schoolMapKey } from '@/lib/clientSchoolCode'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { usePostDcStatus, PRE_DC_LOCKED_MESSAGE } from '@/components/clients/PreDcExceptionPanel'
 
 const PAYMENT_MODES = ['Cash', 'UPI', 'NEFT/RTGS', 'Cheque', 'Bank Transfer', 'Credit Card', 'Debit Card', 'Online Payment', 'Other']
@@ -249,9 +250,12 @@ export default function AddPaymentPage() {
       }
       // Cash mode doesn't need additional fields
       
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps()
+      if (gpsWarning) toast.warning(gpsWarning)
       await apiRequest('/payments/create', {
         method: 'POST',
-        body: JSON.stringify(paymentDetails),
+        body: JSON.stringify({ ...paymentDetails, gps }),
       })
       toast.success('Payment added')
       

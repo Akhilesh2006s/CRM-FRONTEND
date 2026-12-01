@@ -16,6 +16,8 @@ import ScreenShell, { PageSection } from '../../ui/ScreenShell';
 import { WebInput, WebButton, WebLabel } from '../../ui/WebPrimitives';
 import { Card, CardTitle, InfoRow, ActionRow, EmptyState, ChipRow } from '../../ui/Kit';
 import { apiService } from '../../services/api';
+import { captureSubmitGps } from '../../services/location';
+import { showAlert } from '../../utils/showAlert';
 import { useAuth } from '../../context/AuthContext';
 import { returnStatusLabel, returnStatusColor } from '../../utils/returnStatus';
 import StockReturnWarehouseVerifyScreen from './StockReturnWarehouseVerifyScreen';
@@ -158,7 +160,11 @@ function AdminReconcile({ navigation, route }: any) {
     }
     setBusy('complete');
     try {
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) showAlert('Location', gpsWarning);
       await apiService.put(`/stock-returns/${detail._id}/admin-reconcile`, {
+        gps,
         products: lines.map((l) => ({ _id: l._id, damagedQty: damagedOf(l) })),
         confirmNoDamage: noDamage,
         adminRemarks: adminRemarks.trim() || undefined,

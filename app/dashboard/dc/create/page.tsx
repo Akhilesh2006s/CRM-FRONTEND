@@ -15,6 +15,7 @@ import { getCurrentUser } from '@/lib/auth'
 import ChatbotWidget from '@/components/ChatbotWidget'
 import { lookupPincode, type PostOfficeArea } from '@/lib/pincode'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { useProducts } from '@/hooks/useProducts'
 import {
   validateContactMobile,
@@ -410,6 +411,9 @@ export default function CreateDealPage() {
         assigned_to: form.assigned_to || undefined,
       }
       
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps()
+      if (gpsWarning) toast.warning(gpsWarning)
       const created = await apiRequest<{
         _id?: string
         dc?: { _id?: string }
@@ -417,7 +421,7 @@ export default function CreateDealPage() {
         healedOrphanDeal?: boolean
         assigned_to?: string | { _id?: string; name?: string }
         message?: string
-      }>('/dc-orders/create', { method: 'POST', body: JSON.stringify(payload) })
+      }>('/dc-orders/create', { method: 'POST', body: JSON.stringify({ ...payload, gps, gpsEvent: 'dc_submit' }) })
 
       if (!created?.dc && !created?.dcCreated) {
         throw new Error(

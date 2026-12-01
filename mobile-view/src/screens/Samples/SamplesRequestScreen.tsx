@@ -11,6 +11,8 @@ import {
 import { colors } from '../../theme/colors';
 import { typography } from '../../theme/typography';
 import { apiService } from '../../services/api';
+import { captureSubmitGps } from '../../services/location';
+import { showAlert } from '../../utils/showAlert';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
 import { Card, CardTitle, InfoRow, EmptyState, SectionTitle, toneFor } from '../../ui/Kit';
 import { WebInput, WebSelect, WebButton, WebLabel } from '../../ui/WebPrimitives';
@@ -105,7 +107,11 @@ export default function SamplesRequestScreen({ navigation }: any) {
     }
     setSubmitting(true);
     try {
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) showAlert('Location', gpsWarning);
       await apiService.post('/sample-requests', {
+        gps,
         products,
         purpose,
         extraBoxes: boxes,

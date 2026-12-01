@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import { apiRequest, resolveUploadUrl } from '@/lib/api'
+import { apiRequest, resolveUploadUrl, openUploadUrl } from '@/lib/api'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -158,7 +158,7 @@ export default function EditDCPage() {
                   src={resolveUploadUrl(dc.poPhotoUrl)}
                   alt="PO"
                   className="max-w-full h-auto max-h-64 rounded border cursor-pointer"
-                  onClick={() => window.open(resolveUploadUrl(dc.poPhotoUrl), '_blank')}
+                  onClick={() => openUploadUrl(dc.poPhotoUrl)}
                 />
               </div>
             </div>

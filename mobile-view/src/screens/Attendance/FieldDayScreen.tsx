@@ -11,7 +11,7 @@ import SchoolVisitForm from '../../components/SchoolVisitForm';
 import DayRouteCard from '../../components/DayRouteCard';
 import { colors } from '../../theme/colors';
 import { apiService } from '../../services/api';
-import { getCurrentLocation } from '../../services/location';
+import { captureSubmitGps, getCurrentLocation } from '../../services/location';
 
 type TimelineEntry = {
   kind: 'trip' | 'school';
@@ -410,7 +410,11 @@ function TrainerActivityForm({ visit, onSaved }: { visit: OpenVisit; onSaved: ()
     if (!form) return Alert.alert('Feedback form', 'Upload the feedback form (PDF).');
     setSaving(true);
     try {
+      // GPS hit for the feedback Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) Alert.alert('Location', gpsWarning);
       await apiService.put(`/field-day/visits/${visit._id}/activity`, {
+        gps,
         activityType: type,
         subject,
         term,

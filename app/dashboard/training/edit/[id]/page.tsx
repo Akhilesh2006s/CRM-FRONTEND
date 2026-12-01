@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { apiRequest, API_BASE_URL, resolveUploadUrl } from '@/lib/api'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { Upload, Eye } from 'lucide-react'
 
 type Training = {
@@ -98,6 +99,10 @@ export default function EditTrainingPage() {
     try {
       const formData = new FormData()
       formData.append('feedback', file)
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps()
+      if (gpsWarning) toast.warning(gpsWarning)
+      formData.append('gps', JSON.stringify(gps))
       const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null
       const response = await fetch(`${API_BASE_URL}/api/training/${trainingId}/upload-feedback`, {
         method: 'POST',

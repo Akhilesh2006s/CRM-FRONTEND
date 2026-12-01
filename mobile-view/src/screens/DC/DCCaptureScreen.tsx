@@ -13,7 +13,8 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { apiService } from '../../services/api';
 import { phoneDigitsError, sanitizePhoneDigits } from '../../utils/phone';
-import { getCurrentLocation, getTownFromPincode } from '../../services/location';
+import { captureSubmitGps, getCurrentLocation, getTownFromPincode } from '../../services/location';
+import { showAlert } from '../../utils/showAlert';
 import { useAuth } from '../../context/AuthContext';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
 import { WebInput, WebButton, WebLabel } from '../../ui/WebPrimitives';
@@ -282,7 +283,10 @@ export default function DCCaptureScreen({ navigation, route }: any) {
           created_by: user?._id,
         };
 
-        const dcOrder = await apiService.post('/dc-orders/create', dcOrderData);
+        // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+        const { gps, warning: gpsWarning } = await captureSubmitGps();
+        if (gpsWarning) showAlert('Location', gpsWarning);
+        const dcOrder = await apiService.post('/dc-orders/create', { ...dcOrderData, gps, gpsEvent: 'dc_submit' });
         await apiService.post('/dc/raise', {
           dcOrderId: dcOrder._id,
           ...dcData,

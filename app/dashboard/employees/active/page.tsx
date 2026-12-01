@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { TemporaryPasswordDialog, type TemporaryPasswordInfo } from '@/components/auth/TemporaryPasswordDialog'
 import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -105,11 +106,14 @@ export default function ActiveEmployeesPage() {
     load()
   }, [])
 
+  // No default passwords (V1.2): the reset returns a temporary password, shown once.
+  const [tempPassword, setTempPassword] = useState<TemporaryPasswordInfo | null>(null)
   const resetPassword = async (id: string, name: string) => {
-    if (!confirm(`Reset password for ${name} to "Password123"?`)) return
+    if (!confirm(`Reset the password for ${name}? A new temporary password is shown once.`)) return
     try {
-      await apiRequest(`/employees/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({}) })
-      toast.success(`Password reset to Password123 for ${name}`)
+      const res = await apiRequest<{ temporaryPassword?: string }>(`/employees/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({}) })
+      toast.success(`Password reset for ${name}`)
+      if (res?.temporaryPassword) setTempPassword({ name, password: res.temporaryPassword })
       load()
     } catch (e: any) {
       toast.error(e?.message || 'Failed to reset password')
@@ -367,6 +371,7 @@ export default function ActiveEmployeesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <TemporaryPasswordDialog info={tempPassword} onClose={() => setTempPassword(null)} />
     </div>
   )
 }

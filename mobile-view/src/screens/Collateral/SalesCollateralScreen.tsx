@@ -11,6 +11,7 @@ import { Card, Badge, ActionRow, EmptyState } from '../../ui/Kit';
 import { useAuth } from '../../context/AuthContext';
 import { getRoleFlags } from '../../utils/roles';
 import { showConfirm } from '../../utils/showAlert';
+import { freshUploadUrl } from '../../lib/expenseFiles';
 
 type Item = {
   _id: string;
@@ -132,8 +133,12 @@ export default function SalesCollateralScreen() {
       setBanner({ type: 'error', message: 'This item has no link' });
       return;
     }
-    Linking.openURL(resolved).catch(() =>
-      setBanner({ type: 'error', message: 'Could not open this link on the device' })
+    // Uploaded files are private: refresh the signed link if it has expired.
+    const target = resolved.includes('/uploads/') ? freshUploadUrl(item.url) : Promise.resolve(resolved);
+    void target.then((href) =>
+      Linking.openURL(href || resolved).catch(() =>
+        setBanner({ type: 'error', message: 'Could not open this link on the device' })
+      )
     );
   };
 

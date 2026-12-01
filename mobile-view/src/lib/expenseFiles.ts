@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import { getApiUrl } from '../services/api';
+import { apiService, getApiUrl } from '../services/api';
 
 /**
  * Resolve a stored upload path / URL (bill, ticket) to a URL loadable from the app.
@@ -23,6 +23,24 @@ export function resolveUploadUrl(raw?: string | null): string {
   }
   const path = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
   return `${origin}${path}`;
+}
+
+/**
+ * V1.2: uploaded files are private. API responses carry short-lived signed links
+ * (/uploads/...?exp=..&sig=..). When the link has expired (screen open a long time) or was
+ * never signed, ask the API for a fresh one; it checks access to the record the file belongs to.
+ */
+export async function freshUploadUrl(raw?: string | null): Promise<string> {
+  const resolved = resolveUploadUrl(raw);
+  if (!resolved || !resolved.includes('/uploads/')) return resolved;
+  const exp = Number((/[?&]exp=(\d+)/.exec(resolved) || [])[1] || 0);
+  if (exp && exp * 1000 > Date.now() + 30_000) return resolved;
+  try {
+    const data: any = await apiService.get(`/files/sign?path=${encodeURIComponent(String(raw))}`);
+    return data?.url ? resolveUploadUrl(data.url) : resolved;
+  } catch {
+    return resolved;
+  }
 }
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|heic)(\?.*)?$/i;

@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { CheckCircle2, XCircle } from 'lucide-react'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { useProducts } from '@/hooks/useProducts'
@@ -157,7 +158,10 @@ export default function EmployeeDCPage() {
     }
     setSubmitting(true)
     try {
-      await apiRequest(`/emp-dc/create`, { method: 'POST', body: JSON.stringify({ ...form, products, issue_key: issueKeyRef.current }) })
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps()
+      if (gpsWarning) toast.warning(gpsWarning)
+      await apiRequest(`/emp-dc/create`, { method: 'POST', body: JSON.stringify({ ...form, products, issue_key: issueKeyRef.current, gps }) })
       issueKeyRef.current = `kit-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       toast.success('Employee kit created — stock deducted')
       setForm({ employee_id: '', kit_type: 'Sales', distribution_date: '', expected_return_date: '' })

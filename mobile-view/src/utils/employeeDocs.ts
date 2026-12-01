@@ -1,5 +1,6 @@
 import { Linking } from 'react-native';
 import { getApiUrl } from '../services/api';
+import { freshUploadUrl } from '../lib/expenseFiles';
 
 /** Stored employee document path (e.g. /uploads/employees/x.pdf) as a URL the app can open. */
 export function employeeDocUrl(raw?: string | null): string {
@@ -27,8 +28,11 @@ export function employeeDocName(raw?: string | null): string {
 
 /** Open a stored employee document in the browser / viewer. */
 export function openEmployeeDoc(raw?: string | null): void {
-  const url = employeeDocUrl(raw);
-  if (url) Linking.openURL(url).catch(() => {});
+  if (!employeeDocUrl(raw)) return;
+  // Files are private: refresh the signed link if it has expired.
+  void freshUploadUrl(raw).then((url) => {
+    if (url) Linking.openURL(url).catch(() => {});
+  });
 }
 
 /** Stored date as YYYY-MM-DD on the Indian calendar ('' when missing). */

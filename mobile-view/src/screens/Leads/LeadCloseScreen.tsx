@@ -19,6 +19,8 @@ import * as DocumentPicker from 'expo-document-picker';
 import { colors } from '../../theme/colors';
 import { typography } from '../../theme/typography';
 import { apiService } from '../../services/api';
+import { captureSubmitGps } from '../../services/location';
+import { showAlert } from '../../utils/showAlert';
 import { phoneDigitsError, sanitizePhoneDigits } from '../../utils/phone';
 import { getRoleFlags } from '../../utils/roles';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
@@ -365,6 +367,9 @@ export default function LeadCloseScreen({ route }: any) {
 
     const closingEmployeeId = isSuperAdmin ? assignedEmployeeId : currentUserId;
     if (!closingEmployeeId) throw new Error('Select the BDE this close is assigned to.');
+    // GPS hit for the lead close (spec 3.3); a failed capture is sent as such and shown, never blocks.
+    const { gps, warning: gpsWarning } = await captureSubmitGps();
+    if (gpsWarning) showAlert('Location', gpsWarning);
 
     const updatePayload: any = {
       school_name: lead?.school_name || undefined,
@@ -395,6 +400,7 @@ export default function LeadCloseScreen({ route }: any) {
         if (existingLead) {
           await apiService.put(`/leads/${existingLead._id}`, {
             status: 'Closed',
+            gps,
             year: currentAcademicYear,
             ...(clientSchoolCode ? { school_code: clientSchoolCode } : {}),
             school_id: updated?._id,
@@ -412,6 +418,7 @@ export default function LeadCloseScreen({ route }: any) {
             priority: lead?.priority || updated?.priority || 'Hot',
             year: currentAcademicYear,
             status: 'Closed',
+            gps,
             createdBy: closingEmployeeId,
           });
         }
@@ -420,7 +427,7 @@ export default function LeadCloseScreen({ route }: any) {
       }
     } else {
       updatePayload.status = 'Closed';
-      await apiService.put(`/leads/${leadId}`, updatePayload);
+      await apiService.put(`/leads/${leadId}`, { ...updatePayload, gps });
     }
 
     const dcPayload: any = {

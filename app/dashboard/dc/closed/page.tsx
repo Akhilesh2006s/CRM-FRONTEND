@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useMemo } from 'react'
-import { apiRequest, resolveUploadUrl } from '@/lib/api'
+import { apiRequest, resolveUploadUrl, openUploadUrl } from '@/lib/api'
 import { chainRowClass } from '@/lib/chainSchool'
 import { getCurrentUser } from '@/lib/auth'
 import { isSuperAdmin as checkIsSuperAdmin } from '@/lib/permissions'
@@ -1547,7 +1547,7 @@ export default function ClosedSalesPage() {
 
                       if (poUrl) {
                         // Check if it's a PDF
-                        const isPDF = poUrl.toLowerCase().endsWith('.pdf') || 
+                        const isPDF = poUrl.toLowerCase().split('?')[0].endsWith('.pdf') || 
                                      poUrl.includes('application/pdf') ||
                                      (poUrl.startsWith('data:') && poUrl.includes('application/pdf'))
                         
@@ -2412,7 +2412,7 @@ export default function ClosedSalesPage() {
           {selectedPOPhotoUrl && (() => {
             const displayUrl = resolveUploadUrl(selectedPOPhotoUrl)
             // Check if it's a PDF
-            const isPDF = displayUrl.toLowerCase().endsWith('.pdf') || 
+            const isPDF = displayUrl.toLowerCase().split('?')[0].endsWith('.pdf') || 
                          displayUrl.includes('application/pdf') ||
                          (selectedPOPhotoUrl.startsWith('data:') && selectedPOPhotoUrl.includes('application/pdf'))
             
@@ -2476,7 +2476,7 @@ export default function ClosedSalesPage() {
                       const url = URL.createObjectURL(blob)
                       window.open(url, '_blank')
                     } else {
-                      window.open(resolveUploadUrl(selectedPOPhotoUrl), '_blank')
+                      openUploadUrl(selectedPOPhotoUrl)
                     }
                   }
                 }}

@@ -10,6 +10,8 @@ import { fmtDate, inr } from './paymentHelpers';
 type YearRow = {
   year: string;
   billed: number;
+  /** billed minus BDE returns (credit notes), RET-07 */
+  billable?: number;
   paid: number;
   creditNotes: number;
   pending: number;
@@ -50,7 +52,8 @@ export default function SchoolPaymentsScreen({ route }: any) {
           title={`${y.year}${y.year === data.currentYear ? ' (current year)' : ''}`}
           description={`Billed ${inr(y.billed)} · Paid ${inr(y.netPaid)}${y.pct !== null ? ` (${y.pct}%)` : ''} · Balance ${inr(y.balance)}`}
         >
-          {y.creditNotes !== 0 ? <InfoRow label="Credit notes" value={inr(y.creditNotes)} /> : null}
+          {y.creditNotes !== 0 ? <InfoRow label="Returns (credit notes)" value={inr(y.creditNotes)} /> : null}
+          {y.creditNotes !== 0 ? <InfoRow label="Billable" value={inr(y.billable ?? y.billed)} /> : null}
           {y.pending > 0 ? <InfoRow label="Pending / hold" value={inr(y.pending)} /> : null}
           {y.payments.length === 0 ? (
             <Text style={styles.muted}>No payments recorded for {y.year}.</Text>

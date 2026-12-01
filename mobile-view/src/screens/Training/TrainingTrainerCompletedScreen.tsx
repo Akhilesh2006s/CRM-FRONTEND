@@ -16,6 +16,7 @@ import { Card, CardTitle, InfoRow, ActionRow, EmptyState } from '../../ui/Kit';
 import { rk, matchesWords } from '../Reports/ReportKit';
 import { WebInput, WebButton, WebSelect } from '../../ui/WebPrimitives';
 import { apiService, getApiUrl } from '../../services/api';
+import { captureSubmitGps } from '../../services/location';
 import { openFeedbackFile } from '../../lib/feedbackFile';
 import { useAuth } from '../../context/AuthContext';
 
@@ -225,6 +226,10 @@ export default function TrainingTrainerCompletedScreen({ navigation }: any) {
         type === 'training'
           ? `/training/${id}/upload-feedback`
           : `/services/${id}/upload-feedback`;
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps();
+      if (gpsWarning) Alert.alert('Location', gpsWarning);
+      formData.append('gps', JSON.stringify(gps));
       const res = await apiService.upload(endpoint, formData);
       Alert.alert(
         'Success',

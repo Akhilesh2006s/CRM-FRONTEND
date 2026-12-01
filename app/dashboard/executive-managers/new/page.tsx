@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { TemporaryPasswordDialog, type TemporaryPasswordInfo } from '@/components/auth/TemporaryPasswordDialog'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
@@ -28,6 +29,8 @@ export default function CreateExecutiveManagerPage() {
     setForm((f) => ({ ...f, [name]: name === 'phone' ? sanitizePhoneInput(value, 15) : value }))
   }
 
+  // No default passwords (V1.2): when the password is left blank, a temporary one is shown once.
+  const [tempPassword, setTempPassword] = useState<TemporaryPasswordInfo | null>(null)
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSubmitting(true)
@@ -41,7 +44,7 @@ export default function CreateExecutiveManagerPage() {
       }
     }
     try {
-      await apiRequest('/executive-managers/create', {
+      const created = await apiRequest<{ name?: string; temporaryPassword?: string }>('/executive-managers/create', {
         method: 'POST',
         body: JSON.stringify({
           name: form.name.trim(),
@@ -52,7 +55,8 @@ export default function CreateExecutiveManagerPage() {
         }),
       })
       toast.success('Zonal Manager created successfully')
-      router.push('/dashboard/executive-managers')
+      if (created?.temporaryPassword) setTempPassword({ name: created.name || form.name, password: created.temporaryPassword })
+      else router.push('/dashboard/executive-managers')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to create Zonal Manager'
       setError(msg)
@@ -114,7 +118,7 @@ export default function CreateExecutiveManagerPage() {
               value={form.password}
               onChange={onChange}
               className="bg-white"
-              placeholder="Leave blank for default (Password123)"
+              placeholder="Leave blank to generate a temporary password"
             />
           </div>
           <div>
@@ -151,6 +155,13 @@ export default function CreateExecutiveManagerPage() {
           </div>
         </form>
       </Card>
+      <TemporaryPasswordDialog
+        info={tempPassword}
+        onClose={() => {
+          setTempPassword(null)
+          router.push('/dashboard/executive-managers')
+        }}
+      />
     </div>
   )
 }

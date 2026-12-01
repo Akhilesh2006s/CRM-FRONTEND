@@ -32,6 +32,14 @@ const EVENT_LABELS: Record<string, string> = {
   school_entry: 'School check-in',
   school_exit: 'School check-out',
   form_submit: 'Form submit',
+  payment_submit: 'Payment submit',
+  sample_request_submit: 'Sample request submit',
+  stock_return_submit: 'Return submit',
+  dc_submit: 'DC submit',
+  lead_close: 'Lead close',
+  feedback_submit: 'Feedback submit',
+  warehouse_submit: 'Warehouse receipt submit',
+  reconcile_submit: 'Return reconcile submit',
 }
 const time = (v?: string) =>
   v ? new Date(v).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '—'

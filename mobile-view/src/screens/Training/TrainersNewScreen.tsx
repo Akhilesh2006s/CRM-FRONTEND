@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import TemporaryPasswordModal, { type TemporaryPasswordInfo } from '../../components/TemporaryPasswordModal';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { colors } from '../../theme/colors';
 import { apiService } from '../../services/api';
@@ -94,6 +95,8 @@ export default function TrainersNewScreen({ navigation }: any) {
     .map((product) => product.productName)
     .filter((name) => !form.trainerProducts.includes(name));
 
+  // No default passwords (V1.2): a generated temporary password is shown once.
+  const [tempPassword, setTempPassword] = useState<TemporaryPasswordInfo | null>(null);
   const handleSubmit = async () => {
     setSuccessMessage(null);
     setErrorMessage(null);
@@ -116,8 +119,9 @@ export default function TrainersNewScreen({ navigation }: any) {
     }
     setSubmitting(true);
     try {
-      await apiService.post('/trainers/create', form);
+      const created: any = await apiService.post('/trainers/create', form);
       setSuccessMessage('Trainer created successfully.');
+      if (created?.temporaryPassword) setTempPassword({ name: created.name || form.name || 'the trainer', password: created.temporaryPassword });
       setForm({
         name: '',
         email: '',
@@ -252,6 +256,7 @@ export default function TrainersNewScreen({ navigation }: any) {
 
         <WebButton title="Create Trainer" onPress={handleSubmit} loading={submitting} disabled={submitting} />
       </ScrollView>
+      <TemporaryPasswordModal info={tempPassword} onClose={() => setTempPassword(null)} />
     </ScreenShell>
   );
 }

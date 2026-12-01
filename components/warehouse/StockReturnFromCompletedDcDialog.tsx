@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 
 type CompletedDcRow = {
   _id: string
@@ -210,7 +211,14 @@ export default function StockReturnFromCompletedDcDialog({ open, onOpenChange, r
     }
     setSaving(true)
     try {
-      const body = JSON.stringify(buildPayload(status))
+      let gps: unknown
+      if (status === 'Submitted') {
+        // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+        const captured = await captureSubmitGps()
+        if (captured.warning) toast.warning(captured.warning)
+        gps = captured.gps
+      }
+      const body = JSON.stringify({ ...buildPayload(status), ...(gps ? { gps } : {}) })
       if (returnId) await apiRequest(`/stock-returns/${returnId}`, { method: 'PUT', body })
       else await apiRequest(`/stock-returns/executive`, { method: 'POST', body })
       toast.success(status === 'Submitted' ? 'Return submitted to the warehouse' : 'Return saved as draft')

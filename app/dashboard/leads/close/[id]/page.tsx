@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label'
 import { apiRequest, API_BASE_URL, resolveUploadUrl } from '@/lib/api'
 import { getCurrentUser } from '@/lib/auth'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { ArrowLeft, CheckCircle2, X } from 'lucide-react'
 import Link from 'next/link'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -548,6 +549,9 @@ export default function CloseLeadPage() {
       throw new Error('Select the BDE this close is assigned to.')
     }
     const isDcOrder = isDcOrderRecord
+    // GPS hit for the lead close (spec 3.3); a failed capture is sent as such and shown, never blocks.
+    const { gps, warning: gpsWarning } = await captureSubmitGps()
+    if (gpsWarning) toast.warning(gpsWarning)
 
     const updatePayload: any = {
       school_name: lead?.school_name || undefined,
@@ -590,6 +594,7 @@ export default function CloseLeadPage() {
             method: 'PUT',
             body: JSON.stringify({
               status: 'Closed',
+              gps,
               year: currentAcademicYear,
               ...(clientSchoolCode ? { school_code: clientSchoolCode } : {}),
               school_id: updated._id,
@@ -610,6 +615,7 @@ export default function CloseLeadPage() {
               priority: lead?.priority || updated.priority || 'Hot',
               year: currentAcademicYear,
               status: 'Closed',
+              gps,
               createdBy: closingEmployeeId,
             }),
           })
@@ -624,7 +630,7 @@ export default function CloseLeadPage() {
       updatePayload.status = 'Closed'
       await apiRequest(`/leads/${leadId}`, {
         method: 'PUT',
-        body: JSON.stringify(updatePayload),
+        body: JSON.stringify({ ...updatePayload, gps }),
       })
     }
 

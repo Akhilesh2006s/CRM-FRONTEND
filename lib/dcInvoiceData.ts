@@ -3,6 +3,7 @@ import { apiRequest } from '@/lib/api'
 import { applyPaymentDivisorsToBreakdown } from '@/lib/dcPaymentDivisors'
 import { displayProductLevel, findPricedOrderProduct, collectPoUnitPriceSources, resolvePersistedUnitPrice } from '@/lib/clientDcProductRows'
 import type { CalculationType } from '@/lib/paymentDivisor'
+import { isReturnCreditNote, splitPaidAndReturnCredit } from '@/lib/schoolBilling'
 
 export type DcInvoicePaymentLine = {
   product: string
@@ -108,7 +109,11 @@ async function loadPaymentBillTotals(
   const discountRemarks = String(dcOrder?.discountRemarks || '')
 
   try {
-    const payments = await apiRequest<any[]>(`/payments?dcId=${dcId}&status=Approved`).catch(() => [])
+    // RET-07: this invoice subtracts the returns itself (totalReturnValue), so the return credit-note
+    // payment must not be counted again as a (negative) payment.
+    const payments = (await apiRequest<any[]>(`/payments?dcId=${dcId}&status=Approved`).catch(() => [])).filter(
+      (p) => !isReturnCreditNote(p)
+    )
     if (payments.length > 0) {
       const sorted = [...payments].sort((a, b) => {
         const dateA = new Date(a.paymentDate || a.createdAt || 0).getTime()
@@ -172,15 +177,19 @@ async function loadPaymentBillTotals(
 
       const previousDCIds = previousDCs.map((d: any) => d._id)
       let previousPaid = 0
+      let previousReturnCredit = 0
       if (previousDCIds.length > 0) {
         const paymentResults = await Promise.all(
           previousDCIds.map((id: string) =>
             apiRequest<any[]>(`/payments?dcId=${id}&status=Approved`).catch(() => [])
           )
         )
-        previousPaid = paymentResults.flat().reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
+        const split = splitPaidAndReturnCredit(paymentResults.flat())
+        previousPaid = split.paid
+        previousReturnCredit = split.returnCredit
       }
-      previousDue = Math.max(0, previousTotal - previousPaid)
+      // RET-07: previous DCs' returns (credit notes) lower what was billable, once; they are not payments.
+      previousDue = Math.max(0, previousTotal - previousReturnCredit - previousPaid)
     }
   } catch {
     /* non-fatal */

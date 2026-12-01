@@ -10,6 +10,7 @@ import { apiRequest, API_BASE_URL, resolveUploadUrl } from '@/lib/api'
 import { getCurrentUser } from '@/lib/auth'
 import { openFeedbackFile } from '@/lib/feedbackFile'
 import { toast } from 'sonner'
+import { captureSubmitGps } from '@/lib/submitGps'
 import { Upload, Eye } from 'lucide-react'
 import { format } from 'date-fns'
 
@@ -139,6 +140,10 @@ export default function TrainerCompletedPage() {
     try {
       const formData = new FormData()
       formData.append('feedback', file)
+      // GPS hit for this Submit (spec 3.3); a failed capture is sent as such and shown, never blocks.
+      const { gps, warning: gpsWarning } = await captureSubmitGps()
+      if (gpsWarning) toast.warning(gpsWarning)
+      formData.append('gps', JSON.stringify(gps))
 
       const endpoint = type === 'training' ? `/training/${id}/upload-feedback` : `/services/${id}/upload-feedback`
       const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null

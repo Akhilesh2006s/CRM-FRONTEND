@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState, useMemo } from 'react'
 import Link from 'next/link'
 import { apiRequest, API_BASE_URL, resolveUploadUrl } from '@/lib/api'
+import { isReturnCreditNote, splitPaidAndReturnCredit } from '@/lib/schoolBilling'
 import { chainRowClass } from '@/lib/chainSchool'
 import {
   STUDENT_TYPE_OPTIONS,
@@ -1192,7 +1193,10 @@ function ClientDCPageInner() {
 
       try {
         // Get all approved payments for this DC
-        const payments = await apiRequest<any[]>(`/payments?dcId=${dc._id}&status=Approved`).catch(() => [])
+        // RET-07: returns are subtracted below (totalReturnValue); skip the return credit-note payment here.
+        const payments = (await apiRequest<any[]>(`/payments?dcId=${dc._id}&status=Approved`).catch(() => [])).filter(
+          (p: any) => !isReturnCreditNote(p)
+        )
         
         // TotalPaidAsOn = advance or first payment only
         // Sort by paymentDate (earliest first) and take the first payment
@@ -1261,17 +1265,20 @@ function ClientDCPageInner() {
           // Get payments for previous DCs
           const previousDCIds = previousDCs.map((d: any) => d._id)
           let previousPaid = 0
+          let previousReturnCredit = 0
           if (previousDCIds.length > 0) {
             // Fetch payments for each previous DC
             const paymentPromises = previousDCIds.map((dcId: string) => 
               apiRequest<any[]>(`/payments?dcId=${dcId}&status=Approved`).catch(() => [])
             )
             const paymentResults = await Promise.all(paymentPromises)
-            const allPreviousPayments = paymentResults.flat()
-            previousPaid = allPreviousPayments.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0)
+            const split = splitPaidAndReturnCredit(paymentResults.flat())
+            previousPaid = split.paid
+            previousReturnCredit = split.returnCredit
           }
           
-          previousDue = Math.max(0, previousTotal - previousPaid)
+          // RET-07: previous DCs' returns (credit notes) lower what was billable, once; they are not payments.
+          previousDue = Math.max(0, previousTotal - previousReturnCredit - previousPaid)
         }
       } catch (e) {
         console.error('Error calculating payment/return totals:', e)

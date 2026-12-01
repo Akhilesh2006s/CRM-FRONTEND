@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import TemporaryPasswordModal, { type TemporaryPasswordInfo } from '../../components/TemporaryPasswordModal';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -502,6 +503,8 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
       };
     });
 
+  // No default passwords (V1.2): a generated temporary password is shown once.
+  const [tempPassword, setTempPassword] = useState<TemporaryPasswordInfo | null>(null);
   const handleSubmit = async () => {
     clearMessages();
     const addressPartsBlank = isBlankPermanentAddress(form.permanentAddressDetails);
@@ -655,7 +658,8 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
         scrollRef.current?.scrollTo({ y: 0, animated: true });
         return;
       }
-      await apiService.post('/employees/create', payload);
+      const created: any = await apiService.post('/employees/create', payload);
+      if (created?.temporaryPassword) setTempPassword({ name: created.name || 'the employee', password: created.temporaryPassword });
       const role = user?.role;
       setSuccessMessage(
         role === 'Super Admin'
@@ -1120,6 +1124,7 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
         />
         {isEdit ? <WebButton title="Cancel" variant="outline" onPress={() => navigation.goBack()} disabled={submitting} /> : null}
       </ScrollView>
+      <TemporaryPasswordModal info={tempPassword} onClose={() => setTempPassword(null)} />
     </ScreenShell>
   );
 }
