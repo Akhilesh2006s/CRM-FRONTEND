@@ -1,7 +1,10 @@
+/** Test build (eas build --profile staging): own app id and name, so it installs next to the live app. */
+const STAGING = process.env.APP_VARIANT === 'staging';
+
 /** @type {import('expo/config').ExpoConfig} */
 module.exports = ({ config }) => ({
   ...config,
-  name: 'Viswam Edutech',
+  name: STAGING ? 'Viswam CRM (Test)' : 'Viswam Edutech',
   slug: 'crm-mobile-app',
   version: '1.0.0',
   orientation: 'portrait',
@@ -14,7 +17,7 @@ module.exports = ({ config }) => ({
   },
   ios: {
     supportsTablet: true,
-    bundleIdentifier: 'com.crm.forge.mobile',
+    bundleIdentifier: STAGING ? 'com.crm.forge.mobile.staging' : 'com.crm.forge.mobile',
     buildNumber: '1',
   },
   android: {
@@ -22,7 +25,7 @@ module.exports = ({ config }) => ({
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#FFFFFF',
     },
-    package: 'com.crm.forge.mobile',
+    package: STAGING ? 'com.crm.forge.mobile.staging' : 'com.crm.forge.mobile',
     permissions: [
       'ACCESS_FINE_LOCATION',
       'ACCESS_COARSE_LOCATION',

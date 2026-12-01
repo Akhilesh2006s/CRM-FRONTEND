@@ -1,6 +1,15 @@
 /** Local dev API — must match `backend/.env` PORT (5001 avoids macOS AirPlay on :5000). */
 export const LOCAL_API_BASE_URL = "http://localhost:5001";
 export const PROD_API_BASE_URL = "https://api.vedutech.com";
+/** Test copy of the CRM (separate database). Used by builds of the `staging` branch and staging web addresses. */
+export const STAGING_API_BASE_URL = "https://api-staging.168-144-154-192.sslip.io";
+
+export function isStagingSite(): boolean {
+  if (process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_REF === "staging") return true;
+  if (typeof window === "undefined") return false;
+  const h = window.location.hostname;
+  return h.startsWith("staging-") || h.includes("-git-staging-");
+}
 
 function isBrowserDevProxy(): boolean {
   if (typeof window === "undefined") return false;
@@ -13,7 +22,11 @@ function normalizeClientApiBase(): string {
   const fromEnv = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
   const raw =
     fromEnv ||
-    (process.env.NODE_ENV === "production" ? PROD_API_BASE_URL : LOCAL_API_BASE_URL);
+    (isStagingSite()
+      ? STAGING_API_BASE_URL
+      : process.env.NODE_ENV === "production"
+        ? PROD_API_BASE_URL
+        : LOCAL_API_BASE_URL);
 
   try {
     const u = new URL(raw);

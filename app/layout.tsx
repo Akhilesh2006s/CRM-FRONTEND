@@ -8,6 +8,7 @@ import { Dancing_Script, Caveat } from "next/font/google"
 import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
 import RouteProgress from "@/components/route-progress"
+import StagingBadge from "@/components/StagingBadge"
 
 const dancingScript = Dancing_Script({
   subsets: ["latin"],
@@ -49,6 +50,7 @@ export default function RootLayout({
           <Toaster richColors position="top-center" />
           <SpeedInsights />
         </ThemeProvider>
+        <StagingBadge />
       </body>
     </html>
   )
