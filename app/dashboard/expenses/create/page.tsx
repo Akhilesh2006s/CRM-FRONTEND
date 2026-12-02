@@ -16,6 +16,7 @@ import {
   type TravelPerKmRates,
 } from '@/lib/expenseTravelRates'
 import { toast } from 'sonner'
+import { expenseDateBounds } from '@/lib/todayDate'
 
 type FieldErrors = Partial<Record<'receiptNumber' | 'remarks' | 'bill' | 'hotelName' | 'hotelAddress' | 'checkInDate' | 'checkOutDate' | 'approxKms', string>>
 
@@ -28,6 +29,7 @@ export default function CreateExpensePage() {
   // Travel modes that need a bill / ticket upload (Super Admin → Expense Policy).
   const [ticketModes, setTicketModes] = useState<string[] | null>(null)
 
+  const dateBounds = expenseDateBounds()
   const [form, setForm] = useState({
     type: '', // travel, food, accommodation, others
     date: new Date().toISOString().split('T')[0],
@@ -274,6 +276,8 @@ export default function CreateExpensePage() {
                 id="date"
                 type="date"
                 allowPastDates
+                min={dateBounds.min}
+                max={dateBounds.max}
                 value={form.date}
                 onChange={(e) => update({ date: e.target.value })}
                 required
@@ -333,12 +337,12 @@ export default function CreateExpensePage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <Label htmlFor="checkInDate">Check-in Date *</Label>
-                    <Input id="checkInDate" type="date" allowPastDates value={form.checkInDate} onChange={(e) => update({ checkInDate: e.target.value })} className={`bg-white ${errorClass('checkInDate')}`} />
+                    <Input id="checkInDate" type="date" allowPastDates min={dateBounds.min} max={dateBounds.max} value={form.checkInDate} onChange={(e) => update({ checkInDate: e.target.value })} className={`bg-white ${errorClass('checkInDate')}`} />
                     {errorText('checkInDate')}
                   </div>
                   <div>
                     <Label htmlFor="checkOutDate">Check-out Date *</Label>
-                    <Input id="checkOutDate" type="date" allowPastDates value={form.checkOutDate} min={form.checkInDate || undefined} onChange={(e) => update({ checkOutDate: e.target.value })} className={`bg-white ${errorClass('checkOutDate')}`} />
+                    <Input id="checkOutDate" type="date" allowPastDates value={form.checkOutDate} min={form.checkInDate && form.checkInDate > dateBounds.min ? form.checkInDate : dateBounds.min} max={dateBounds.max} onChange={(e) => update({ checkOutDate: e.target.value })} className={`bg-white ${errorClass('checkOutDate')}`} />
                     {errorText('checkOutDate')}
                   </div>
                 </div>

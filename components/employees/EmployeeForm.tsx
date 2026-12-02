@@ -5,6 +5,8 @@ import { PayrollDetailsFields, emptyPayrollDetails, payrollDetailsFromEmployee, 
 import { BankDetailsFields, bankDetailsError, bankDetailsFromEmployee, bankDetailsPayload, emptyBankDetails, type BankDetails } from '@/components/employees/BankDetailsFields'
 import { employeeDocHref, employeeDocName, PASSBOOK_ACCEPT, uploadEmployeeDoc } from '@/lib/employeeDocs'
 import { formatEmployeeCode } from '@/lib/employeeCode'
+import LocationPicker from '@/components/employees/LocationPicker'
+import { validLatLng } from '@/lib/latLng'
 import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -146,6 +148,8 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
     ] as { relation: string; name: string; mobile: string; aadhaarUrl: string }[],
     aadhaarUrl: '',
     locationPhotoUrl: '',
+    locationLatitude: '',
+    locationLongitude: '',
     bankPassbookUrl: '',
   })
   /** The saved employee in edit mode. Fields it never had (older records) may stay blank. */
@@ -163,7 +167,6 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
   const needs = (key: string) => !isEdit || onFile(key)
   const [uploadingAadhaar, setUploadingAadhaar] = useState(false)
   const [uploadingRefAadhaar, setUploadingRefAadhaar] = useState<number | null>(null)
-  const [uploadingLocation, setUploadingLocation] = useState(false)
   const [uploadingPassport, setUploadingPassport] = useState(false)
   const [departments, setDepartments] = useState<string[]>([])
   const [canAddDepartment, setCanAddDepartment] = useState(false)
@@ -564,6 +567,8 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
       references: [refAt(0), refAt(1)],
       aadhaarUrl: String(emp.aadhaarUrl || ''),
       locationPhotoUrl: String(emp.locationPhotoUrl || ''),
+      locationLatitude: emp.locationLatitude != null ? String(emp.locationLatitude) : '',
+      locationLongitude: emp.locationLongitude != null ? String(emp.locationLongitude) : '',
       bankPassbookUrl: String(emp.bankPassbookUrl || ''),
     }))
     setDobParts(datePartsOf(dob))
@@ -898,8 +903,15 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
         setSubmitting(false)
         return
       }
-      if (!form.locationPhotoUrl.trim() && needs('locationPhotoUrl')) {
-        setError('Location upload is required')
+      const pickedLocation = validLatLng(form.locationLatitude, form.locationLongitude)
+      if ((form.locationLatitude || form.locationLongitude) && !pickedLocation) {
+        setError('Enter a valid latitude and longitude, or pin the location on the map')
+        setSubmitting(false)
+        return
+      }
+      const hadLocation = onFile('locationPhotoUrl') || onFile('locationLatitude')
+      if (!pickedLocation && !form.locationPhotoUrl.trim() && (!isEdit || hadLocation)) {
+        setError('Location is required: pin it on the map or enter latitude and longitude')
         setSubmitting(false)
         return
       }
@@ -1462,50 +1474,18 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
               {uploadingAadhaar ? 'Uploading…' : form.aadhaarUrl ? <UploadedDoc url={form.aadhaarUrl} replaceHint={isEdit} /> : 'PDF only'}
             </p>
           </div>
-          <div>
-            <Label>Location upload *</Label>
-            <Input
-              className="bg-white"
-              type="file"
-              accept="application/pdf,.pdf"
-              onChange={async (e) => {
-                const file = e.target.files?.[0]
-                if (!file) return
-                if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-                  setError('Only PDF files are allowed.')
-                  e.target.value = ''
-                  return
-                }
-                setUploadingLocation(true)
-                setError(null)
-                try {
-                  const fd = new FormData()
-                  fd.append('file', file)
-                  fd.append('kind', 'location')
-                  const token = localStorage.getItem('authToken')
-                  const { apiUrl } = await import('@/lib/api')
-                  const res = await fetch(apiUrl('/employees/upload'), {
-                    method: 'POST',
-                    headers: token ? { Authorization: `Bearer ${token}` } : {},
-                    body: fd,
-                  })
-                  const data = await res.json()
-                  if (!res.ok) throw new Error(data?.message || 'Upload failed')
-                  setForm((f) => ({ ...f, locationPhotoUrl: data.url }))
-                } catch (err: any) {
-                  setError(err?.message || 'Location upload failed')
-                } finally {
-                  setUploadingLocation(false)
-                }
-              }}
+          <div className="md:col-span-2">
+            <LocationPicker
+              required
+              latitude={form.locationLatitude}
+              longitude={form.locationLongitude}
+              onChange={(locationLatitude, locationLongitude) => setForm((f) => ({ ...f, locationLatitude, locationLongitude }))}
             />
-            <p className="text-xs text-neutral-500 mt-1">
-              {uploadingLocation
-                ? 'Uploading…'
-                : form.locationPhotoUrl
-                  ? <UploadedDoc url={form.locationPhotoUrl} replaceHint={isEdit} />
-                  : 'PDF only'}
-            </p>
+            {form.locationPhotoUrl ? (
+              <p className="text-xs text-neutral-500 mt-1">
+                Older location file: <UploadedDoc url={form.locationPhotoUrl} />
+              </p>
+            ) : null}
           </div>
           <div>
             <Label>Passport size photo (PDF) *</Label>

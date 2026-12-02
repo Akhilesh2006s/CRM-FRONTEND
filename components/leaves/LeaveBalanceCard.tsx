@@ -3,10 +3,11 @@
 import { Card } from '@/components/ui/card'
 import { type LeaveBalance, longDay, fmtDays } from '@/lib/leavePolicy'
 
-/** Paid leave this month, comp-offs (holidays worked) and loss of pay this year. */
+/** Paid leave this month, comp-offs (holidays worked) and loss of pay this month. */
 export function LeaveBalanceCard({ balance }: { balance: LeaveBalance | null }) {
   if (!balance) return null
   const { monthlyPaidLeave: m, compOff: c } = balance
+  const lop = balance.lopDaysThisMonth ?? 0
   return (
     <Card className="p-4 shadow-sm">
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -26,11 +27,11 @@ export function LeaveBalanceCard({ balance }: { balance: LeaveBalance | null }) 
           </div>
         </div>
         <div>
-          <div className="text-xs uppercase tracking-wide text-neutral-500">Loss of pay this year</div>
-          <div className={`text-2xl font-semibold ${balance.lopDaysThisYear > 0 ? 'text-red-700' : 'text-neutral-900'}`}>
-            {fmtDays(balance.lopDaysThisYear)}
+          <div className="text-xs uppercase tracking-wide text-neutral-500">Loss of pay this month</div>
+          <div className={`text-2xl font-semibold ${lop > 0 ? 'text-red-700' : 'text-neutral-900'}`}>
+            {fmtDays(lop)}
           </div>
-          <div className="text-xs text-neutral-500">Financial year {c.financialYear}</div>
+          <div className="text-xs text-neutral-500">Deducted from this month&apos;s salary</div>
         </div>
       </div>
     </Card>

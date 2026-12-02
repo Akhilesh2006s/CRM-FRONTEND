@@ -37,6 +37,8 @@ type Employee = {
   permanentAddress?: string
   aadhaarUrl?: string
   locationPhotoUrl?: string
+  locationLatitude?: number
+  locationLongitude?: number
   passportPhotoUrl?: string
   references?: { relation: string; name?: string; mobile: string; aadhaarUrl?: string }[]
   verificationStatus?: string
@@ -267,7 +269,16 @@ export default function EmployeeVerificationPage() {
               </div>
               <div>
                 <p className="font-medium">Location</p>
-                {emp.locationPhotoUrl ? (
+                {emp.locationLatitude != null && emp.locationLongitude != null ? (
+                  <a
+                    className="text-blue-600 underline"
+                    href={`https://www.google.com/maps?q=${emp.locationLatitude},${emp.locationLongitude}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {emp.locationLatitude}, {emp.locationLongitude}
+                  </a>
+                ) : emp.locationPhotoUrl ? (
                   <a
                     className="text-blue-600 underline"
                     href={resolveUploadUrl(emp.locationPhotoUrl)}

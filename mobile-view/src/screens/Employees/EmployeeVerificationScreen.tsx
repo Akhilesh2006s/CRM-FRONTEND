@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Linking } from 'react-native';
 import { colors } from '../../theme/colors';
 import ScreenShell from '../../ui/ScreenShell';
 import { WebInput } from '../../ui/WebPrimitives';
@@ -35,6 +35,8 @@ type Employee = {
   permanentAddress?: string;
   aadhaarUrl?: string;
   locationPhotoUrl?: string;
+  locationLatitude?: number;
+  locationLongitude?: number;
   passportPhotoUrl?: string;
   references?: { relation: string; name?: string; mobile: string; aadhaarUrl?: string }[];
   verificationStatus?: string;
@@ -276,7 +278,18 @@ export default function EmployeeVerificationScreen() {
               <InfoRow label="Temp. address" value={emp.temporaryAddress} />
               <InfoRow label="Perm. address" value={emp.permanentAddress} />
               <InfoRow label="Aadhaar" value={uploadLink(emp.aadhaarUrl, 'Aadhaar')} />
-              <InfoRow label="Location" value={uploadLink(emp.locationPhotoUrl, 'Location')} />
+              <InfoRow
+                label="Location"
+                value={
+                  emp.locationLatitude != null && emp.locationLongitude != null ? (
+                    <TouchableOpacity onPress={() => Linking.openURL(`https://www.google.com/maps?q=${emp.locationLatitude},${emp.locationLongitude}`)}>
+                      <Text style={styles.link}>{emp.locationLatitude}, {emp.locationLongitude}</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    uploadLink(emp.locationPhotoUrl, 'Location')
+                  )
+                }
+              />
               <InfoRow label="Passport photo" value={uploadLink(emp.passportPhotoUrl, 'Passport photo')} />
               <InfoRow label="Onboarding" value={checklist} />
               <InfoRow label="Relative in co." value={relation} />

@@ -63,6 +63,16 @@ const emptyForm = () => ({
 
 type DateField = 'date' | 'checkInDate' | 'checkOutDate';
 
+/** Expense dates: the last 45 days, today included (the server checks the same window). */
+const EXPENSE_BACKDATE_DAYS = 45;
+function expenseDateBounds(): { min: Date; max: Date } {
+  const max = new Date();
+  max.setHours(0, 0, 0, 0);
+  const min = new Date(max);
+  min.setDate(min.getDate() - EXPENSE_BACKDATE_DAYS);
+  return { min, max };
+}
+
 /** Bills per expense (the server accepts up to 10). */
 const MAX_BILLS = 10;
 
@@ -488,9 +498,12 @@ export default function ExpenseCreateScreen({ navigation }: any) {
         <DatePickerModal
           value={form[datePicker]}
           title={datePicker === 'date' ? 'Expense date' : datePicker === 'checkInDate' ? 'Check-in date' : 'Check-out date'}
-          minimumDate={
-            datePicker === 'checkOutDate' && form.checkInDate ? new Date(form.checkInDate + 'T00:00:00') : undefined
-          }
+          minimumDate={(() => {
+            const { min } = expenseDateBounds();
+            const checkIn = datePicker === 'checkOutDate' && form.checkInDate ? new Date(form.checkInDate + 'T00:00:00') : null;
+            return checkIn && checkIn > min ? checkIn : min;
+          })()}
+          maximumDate={expenseDateBounds().max}
           onClose={() => setDatePicker(null)}
           onChange={(d) => update({ [datePicker]: d } as any)}
         />
@@ -505,13 +518,22 @@ function DatePickerModal({
   onClose,
   onChange,
   minimumDate,
+  maximumDate,
 }: {
   value: string;
   title: string;
   onClose: () => void;
   onChange: (isoDate: string) => void;
   minimumDate?: Date;
+  maximumDate?: Date;
 }) {
+  const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const start = (() => {
+    const v = value ? new Date(value + 'T00:00:00') : maximumDate || new Date();
+    if (minimumDate && v < minimumDate) return minimumDate;
+    if (maximumDate && v > maximumDate) return maximumDate;
+    return v;
+  })();
   if (Platform.OS === 'web') {
     return (
       <Modal visible transparent animationType="fade">
@@ -527,7 +549,8 @@ function DatePickerModal({
             {React.createElement('input', {
               type: 'date',
               value: value || '',
-              min: minimumDate ? minimumDate.toISOString().split('T')[0] : undefined,
+              min: minimumDate ? ymd(minimumDate) : undefined,
+              max: maximumDate ? ymd(maximumDate) : undefined,
               onChange: (e: any) => onChange(e.target.value),
               style: { fontSize: 16, padding: 8 },
             })}
@@ -547,10 +570,11 @@ function DatePickerModal({
           </TouchableOpacity>
         </View>
         <DateTimePicker
-          value={value ? new Date(value + 'T00:00:00') : minimumDate || new Date()}
+          value={start}
           mode="date"
           display={Platform.OS === 'ios' ? 'spinner' : 'calendar'}
           minimumDate={minimumDate}
+          maximumDate={maximumDate}
           onChange={(_, d) => {
             if (d) {
               const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);

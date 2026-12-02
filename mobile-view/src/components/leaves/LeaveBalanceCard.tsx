@@ -3,7 +3,7 @@ import { View, Text, StyleSheet } from 'react-native';
 import { colors } from '../../theme/colors';
 import { type LeaveBalance, longDay, fmtDays } from '../../lib/leavePolicy';
 
-/** Paid leave this month, comp-offs (holidays worked) and loss of pay this year. */
+/** Paid leave this month, comp-offs (holidays worked) and loss of pay this month. */
 export default function LeaveBalanceCard({ balance }: { balance: LeaveBalance | null }) {
   if (!balance) return null;
   const m = balance.monthlyPaidLeave;
@@ -24,8 +24,8 @@ export default function LeaveBalanceCard({ balance }: { balance: LeaveBalance | 
           <Text style={[styles.value, styles.green]}>{c.available}</Text>
         </View>
         <View style={styles.cell}>
-          <Text style={styles.label}>Loss of pay this year</Text>
-          <Text style={[styles.value, balance.lopDaysThisYear > 0 ? styles.red : null]}>{fmtDays(balance.lopDaysThisYear)}</Text>
+          <Text style={styles.label}>Loss of pay this month</Text>
+          <Text style={[styles.value, (balance.lopDaysThisMonth ?? 0) > 0 ? styles.red : null]}>{fmtDays(balance.lopDaysThisMonth ?? 0)}</Text>
         </View>
       </View>
       <Text style={styles.note}>

@@ -230,7 +230,16 @@ export default function EmployeeDetailsScreen({ navigation, route }: any) {
 
             <Section title="Documents">
               <DocRow label="Aadhaar" url={e.aadhaarUrl} />
-              <DocRow label="Location" url={e.locationPhotoUrl} />
+              {e.locationLatitude != null && e.locationLongitude != null ? (
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>Location</Text>
+                  <TouchableOpacity style={styles.docLinkWrap} onPress={() => Linking.openURL(`https://www.google.com/maps?q=${e.locationLatitude},${e.locationLongitude}`)}>
+                    <Text style={styles.docLink}>{e.locationLatitude}, {e.locationLongitude}</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <DocRow label="Location" url={e.locationPhotoUrl} />
+              )}
               <DocRow label="Passport size photo" url={e.passportPhotoUrl} />
               <DocRow label="Bank passbook" url={e.bankPassbookUrl} />
               {refs.map((r, i) => (
