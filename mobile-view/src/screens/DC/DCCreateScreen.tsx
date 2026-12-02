@@ -45,6 +45,7 @@ import { CLOSE_LEAD_DESTINATION } from '../../lib/crm/closeLeadTermRouting';
 import { resolveExistingProductTerm } from '../../lib/crm/productTerm';
 
 import { ymdToDmy } from '../../utils/dateFormat';
+import { isTransportComplete, TRANSPORT_REQUIRED_MESSAGE } from '../../utils/dcTransport';
 type ProductRow = {
   id: string;
   itemType?: string;
@@ -1040,6 +1041,10 @@ function RaiseDCForm({
     setErrorMessage(null);
     setSuccessMessage(null);
     if (!validate()) return;
+    if (!isTransportComplete(deal)) {
+      fail(TRANSPORT_REQUIRED_MESSAGE);
+      return;
+    }
     const employeeId = getAssignedEmployeeId();
     if (!employeeId) {
       fail('Please assign an employee before requesting DC');
@@ -1268,28 +1273,20 @@ function RaiseDCForm({
                 return (
                   <View key={row.id} style={styles.tableRow}>
                     <View style={[styles.cell, styles.colProduct]}>
-                      <Picker
-                        selectedValue={row.product}
+                      <WebSelect
+                        compact
+                        value={String(row.product || '')}
                         onValueChange={(v) => updateProductRow(row.id, 'product', v)}
-                        style={styles.cellPicker}
-                        {...(Platform.OS === 'android' ? { mode: 'dropdown' as const } : {})}
-                      >
-                        {productList.map((p) => (
-                          <Picker.Item key={p} label={p} value={p} />
-                        ))}
-                      </Picker>
+                        items={productList.map((p) => ({ label: String(p), value: String(p) }))}
+                      />
                     </View>
                     <View style={[styles.cell, styles.colClass]}>
-                      <Picker
-                        selectedValue={row.class}
+                      <WebSelect
+                        compact
+                        value={String(row.class || '')}
                         onValueChange={(v) => updateProductRow(row.id, 'class', v)}
-                        style={styles.cellPicker}
-                        {...(Platform.OS === 'android' ? { mode: 'dropdown' as const } : {})}
-                      >
-                        {(CLASSES.includes(row.class) || !row.class ? CLASSES : [row.class, ...CLASSES]).map((c) => (
-                          <Picker.Item key={c} label={c} value={c} />
-                        ))}
-                      </Picker>
+                        items={(CLASSES.includes(row.class) || !row.class ? CLASSES : [row.class, ...CLASSES]).map((c) => ({ label: String(c), value: String(c) }))}
+                      />
                     </View>
                     <View style={[styles.cell, styles.colCategory]}>
                       <DcCategoryPicker
@@ -1299,16 +1296,12 @@ function RaiseDCForm({
                     </View>
                     <View style={[styles.cell, styles.colProductCategory]}>
                       {skuOpts.length > 0 ? (
-                        <Picker
-                          selectedValue={row.productCategory || skuOpts[0]}
+                        <WebSelect
+                          compact
+                          value={String(row.productCategory || skuOpts[0] || '')}
                           onValueChange={(v) => updateProductRow(row.id, 'productCategory', v)}
-                          style={styles.cellPicker}
-                          {...(Platform.OS === 'android' ? { mode: 'dropdown' as const } : {})}
-                        >
-                          {skuOpts.map((c) => (
-                            <Picker.Item key={c} label={c} value={c} />
-                          ))}
-                        </Picker>
+                          items={skuOpts.map((c) => ({ label: String(c), value: String(c) }))}
+                        />
                       ) : (
                         <Text style={styles.cellPlain} numberOfLines={1}>
                           {row.productCategory?.trim() || '-'}
@@ -1317,16 +1310,12 @@ function RaiseDCForm({
                     </View>
                     <View style={[styles.cell, styles.colSpecs]}>
                       {specOpts.length > 0 ? (
-                        <Picker
-                          selectedValue={row.specs || specOpts[0]}
+                        <WebSelect
+                          compact
+                          value={String(row.specs || specOpts[0] || '')}
                           onValueChange={(v) => updateProductRow(row.id, 'specs', v)}
-                          style={styles.cellPicker}
-                          {...(Platform.OS === 'android' ? { mode: 'dropdown' as const } : {})}
-                        >
-                          {specOpts.map((s) => (
-                            <Picker.Item key={s} label={s} value={s} />
-                          ))}
-                        </Picker>
+                          items={specOpts.map((s) => ({ label: String(s), value: String(s) }))}
+                        />
                       ) : (
                         <Text style={styles.cellPlain} numberOfLines={1}>
                           {row.specs?.trim() || '-'}
@@ -1335,16 +1324,12 @@ function RaiseDCForm({
                     </View>
                     <View style={[styles.cell, styles.colSubject]}>
                       {subjectOpts.length > 0 ? (
-                        <Picker
-                          selectedValue={row.subject || subjectOpts[0]}
+                        <WebSelect
+                          compact
+                          value={String(row.subject || subjectOpts[0] || '')}
                           onValueChange={(v) => updateProductRow(row.id, 'subject', v)}
-                          style={styles.cellPicker}
-                          {...(Platform.OS === 'android' ? { mode: 'dropdown' as const } : {})}
-                        >
-                          {subjectOpts.map((s) => (
-                            <Picker.Item key={s} label={s} value={s} />
-                          ))}
-                        </Picker>
+                          items={subjectOpts.map((s) => ({ label: String(s), value: String(s) }))}
+                        />
                       ) : (
                         <Text style={styles.cellPlain} numberOfLines={1}>
                           {row.subject?.trim() || '-'}
@@ -1362,16 +1347,12 @@ function RaiseDCForm({
                     </View>
                     <View style={[styles.cell, styles.colLevel]}>
                       {levelOpts.length > 0 ? (
-                        <Picker
-                          selectedValue={row.level || levelOpts[0]}
+                        <WebSelect
+                          compact
+                          value={String(row.level || levelOpts[0] || '')}
                           onValueChange={(v) => updateProductRow(row.id, 'level', v)}
-                          style={styles.cellPicker}
-                          {...(Platform.OS === 'android' ? { mode: 'dropdown' as const } : {})}
-                        >
-                          {levelOpts.map((l) => (
-                            <Picker.Item key={l} label={l} value={l} />
-                          ))}
-                        </Picker>
+                          items={levelOpts.map((l) => ({ label: String(l), value: String(l) }))}
+                        />
                       ) : (
                         <WebInput
                           style={styles.cellInput}
@@ -1382,16 +1363,12 @@ function RaiseDCForm({
                       )}
                     </View>
                     <View style={[styles.cell, styles.colTerm]}>
-                      <Picker
-                        selectedValue={row.term || 'Term 1'}
+                      <WebSelect
+                        compact
+                        value={String(row.term || 'Term 1' || '')}
                         onValueChange={(v) => updateProductRow(row.id, 'term', v)}
-                        style={styles.cellPicker}
-                        {...(Platform.OS === 'android' ? { mode: 'dropdown' as const } : {})}
-                      >
-                        {TERMS.map((t) => (
-                          <Picker.Item key={t} label={t} value={t} />
-                        ))}
-                      </Picker>
+                        items={TERMS.map((t) => ({ label: String(t), value: String(t) }))}
+                      />
                     </View>
                     <TouchableOpacity
                       style={[styles.cell, styles.colAction]}
@@ -1493,7 +1470,7 @@ function RaiseDCForm({
           <View>
             {canRequestDC && deal?.status !== 'dc_requested' && deal?.status !== 'dc_accepted' ? (
               <WebButton
-                title={requesting ? 'Submitting…' : 'Raise DC'}
+                title={requesting ? 'Submitting…' : 'Upload DC'}
                 onPress={handleRequestDC}
                 disabled={requesting || submitting}
               />
@@ -1684,15 +1661,15 @@ const styles = StyleSheet.create({
     color: colors.textLight,
     fontWeight: '600',
   },
-  colProduct: { width: 120 },
-  colClass: { width: 72 },
+  colProduct: { width: 160 },
+  colClass: { width: 96 },
   colCategory: { width: 130 },
   colProductCategory: { width: 130 },
-  colSpecs: { width: 100 },
+  colSpecs: { width: 130 },
   colSubject: { width: 100 },
   colQty: { width: 80 },
-  colLevel: { width: 100 },
-  colTerm: { width: 100 },
+  colLevel: { width: 120 },
+  colTerm: { width: 120 },
   colAction: { width: 52, alignItems: 'center' },
   removeBtn: { fontSize: 18, color: '#DC2626', fontWeight: 'bold' },
   tableFooter: {

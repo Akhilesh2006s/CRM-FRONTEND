@@ -44,12 +44,9 @@ export function isTransportComplete(source: TransportSource | null | undefined):
     order?.transportation_landmark,
   );
   const pincode = pickField(pe?.pincode, order?.pincode);
-  return (
-    nonEmpty(transport_name) &&
-    nonEmpty(transport_location) &&
-    nonEmpty(transportation_landmark) &&
-    nonEmpty(pincode)
-  );
+  // Landmark is optional, as on the web Upload DC form and the server check.
+  void transportation_landmark;
+  return nonEmpty(transport_name) && nonEmpty(transport_location) && nonEmpty(pincode);
 }
 
-export const TRANSPORT_REQUIRED_MESSAGE = 'Add transport details in Edit PO first.';
+export const TRANSPORT_REQUIRED_MESSAGE = 'Fill Transport Name, Transport Location and Pincode in Edit PO before uploading the DC.';

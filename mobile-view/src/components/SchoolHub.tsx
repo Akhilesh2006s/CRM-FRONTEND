@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiService } from '../services/api';
 import { navigateRoot } from '../navigation/navigationRef';
+import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import { Badge, toneFor, InfoRow } from '../ui/Kit';
 import { WebButton } from '../ui/WebPrimitives';
@@ -24,7 +25,7 @@ const ORDER_TILES: Tile[] = [
   { key: 'info', label: 'Full Info of School', icon: 'information-circle-outline', color: '#2563EB' },
   { key: 'editpo', label: 'Edit PO / PO Upload', icon: 'create-outline', color: '#0891B2' },
   { key: 'addproduct', label: 'Add Product', icon: 'add-circle-outline', color: '#16A34A' },
-  { key: 'raise', label: 'Request DC & Raise DC', icon: 'paper-plane-outline', color: '#7C3AED' },
+  { key: 'raise', label: 'Upload DC & Raise DC', icon: 'paper-plane-outline', color: '#7C3AED' },
 ];
 
 /** My Clients (DC completed at the warehouse). */
@@ -183,6 +184,8 @@ export default function SchoolHub({
   }, [visible, load]);
 
   /** Leave the school page and open an entry screen (the page reloads when it is opened again). */
+  const { user } = useAuth();
+  const isBde = ['Executive', 'Sales BDE', 'Employee'].includes(String(user?.role || ''));
   const go = (screen: string, params?: object) => {
     onClose();
     navigateRoot(screen, params);
@@ -239,14 +242,19 @@ export default function SchoolHub({
         const products = (order.products || []).map((p: any) => p.product_name).filter(Boolean).join(', ');
         return (
           <>
-            <Text style={styles.help}>Check the products, student strength and transport, then Raise DC to send it to the internal team.</Text>
+            <Text style={styles.help}>
+              {isBde
+                ? 'Check the products, student strength and transport, then Upload DC to send it to Closed Sales.'
+                : 'Check the products, student strength and transport, then Raise DC to send it to the internal team.'}
+            </Text>
             <InfoRow label="Products" value={products || '—'} />
             <InfoRow label="Student strength" value={String(order.strength ?? data.lead?.strength ?? '—')} />
             <InfoRow label="Transport" value="Check transport details in the DC form" />
             <InfoRow label="Status" value={status} />
             <Buttons>
-              {orderId ? <WebButton title="Raise DC" onPress={() => go('DCCreate', { dealId: orderId })} /> : null}
-              {orderId ? <WebButton title="Update DC" variant="outline" onPress={() => go('DCCreate', { dealId: orderId, mode: 'update' })} /> : null}
+              {/* BDE uploads the DC (Request DC with transport check); the coordinator raises it, as on web. */}
+              {orderId && !isBde ? <WebButton title="Raise DC" onPress={() => go('DCCreate', { dealId: orderId })} /> : null}
+              {orderId && !isBde ? <WebButton title="Update DC" variant="outline" onPress={() => go('DCCreate', { dealId: orderId, mode: 'update' })} /> : null}
               {actions.requestDC ? (
                 <WebButton
                   title={actions.requestDC.label}
