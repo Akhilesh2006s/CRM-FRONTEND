@@ -122,23 +122,27 @@ function deriveLeadPriorityFromDealProducts(products: { status?: string }[]): st
   return best || null
 }
 
-/** Lead status on cards: school lead_status from Add New School, then legacy fields. */
+/**
+ * Overall lead status on cards: follows the product statuses whenever products exist (any Hot -> Hot,
+ * else any Warm -> Warm, else Visit Again, Yet to Visit, Not Interested). lead_status is only the
+ * school-level Hot/Warm/Cold mirror (default Cold), so it never overrides the products. Same as the app.
+ */
 function displayLeadDealPriority(lead: {
   priority?: string
   lead_status?: string
   products?: Lead['products']
 }): string {
-  const schoolLeadStatus = (lead.lead_status || '').trim()
-  if (schoolLeadStatus) return schoolLeadStatus
-
-  const legacyPriority = (lead.priority || '').trim()
-  if (legacyPriority) return legacyPriority
-
   if (Array.isArray(lead.products) && lead.products.length > 0) {
     const derived = deriveLeadPriorityFromDealProducts(lead.products)
     if (derived) return derived
   }
-  return 'Warm'
+
+  const storedPriority = (lead.priority || '').trim()
+  if (storedPriority) return storedPriority
+
+  const schoolLeadStatus = (lead.lead_status || '').trim()
+  if (schoolLeadStatus) return schoolLeadStatus
+  return 'Yet to Visit'
 }
 
 const HISTORY_SNAPSHOT_STATUSES = ['Hot', 'Warm', 'Visit Again', 'Yet to Visit', 'Not Interested'] as const
@@ -489,12 +493,12 @@ export default function FollowupLeadsPage() {
     if (fromProducts && rows.length > 0) return fromProducts
 
     if (stored) return stored
-    if (SCHOOL_LEAD_STATUSES.has(schoolStatus)) return schoolStatus
 
     const legacy = (lead?.priority || '').trim()
     if (legacy) return legacy
+    if (SCHOOL_LEAD_STATUSES.has(schoolStatus)) return schoolStatus
 
-    return 'Warm'
+    return 'Yet to Visit'
   }
 
   const getPriorityColor = (priority?: string) => {
@@ -503,12 +507,11 @@ export default function FollowupLeadsPage() {
         return 'bg-red-100 text-red-800'
       case 'warm':
         return 'bg-orange-100 text-orange-800'
+      // Yet to Visit / Visit Again / Not Interested / Cold: neutral grey badge (same as the app).
       case 'cold':
-        return 'bg-blue-100 text-blue-800'
+      case 'yet to visit':
       case 'visit again':
-        return 'bg-yellow-100 text-yellow-800'
       case 'not met management':
-        return 'bg-blue-100 text-blue-800'
       case 'not interested':
         return 'bg-gray-100 text-gray-800'
       default:
@@ -641,19 +644,14 @@ export default function FollowupLeadsPage() {
           }
         })
 
+      // The overall status follows the products; the server derives and stores the same value.
+      // lead_status (school Hot/Warm/Cold mirror) is not echoed back so it cannot override them.
       const derivedPriority = deriveLeadPriorityFromDealProducts(validProducts)
-      const schoolLeadStatus = (selectedLead.lead_status || '').trim()
       const payload: any = {
         follow_up_date: toFollowUpDatePayload(updateForm.follow_up_date),
         remarks: updateForm.remarks,
       }
-      if (SCHOOL_LEAD_STATUSES.has(schoolLeadStatus)) {
-        payload.lead_status = schoolLeadStatus
-        payload.priority = schoolLeadStatus
-      } else {
-        payload.priority =
-          derivedPriority || selectedLead.priority || updateForm.status || 'Warm'
-      }
+      payload.priority = derivedPriority || displayLeadDealPriority(selectedLead)
 
       payload.productsInterested = validProducts
       
@@ -775,7 +773,7 @@ export default function FollowupLeadsPage() {
         historyData.push({
           follow_up_date: lead.follow_up_date || null,
           remarks: lead.remarks || 'Lead created',
-          priority: lead.lead_status || displayLeadDealPriority(lead),
+          priority: displayLeadDealPriority(lead),
           productsInterested: leadProductsToHistorySnapshot(lead.products),
           updatedAt: lead.createdAt,
           updatedBy: creatorName ? { name: creatorName } : undefined,
@@ -805,7 +803,7 @@ export default function FollowupLeadsPage() {
         setHistory([{
           follow_up_date: lead.follow_up_date || null,
           remarks: lead.remarks || 'Lead created',
-          priority: lead.lead_status || displayLeadDealPriority(lead),
+          priority: displayLeadDealPriority(lead),
           productsInterested: leadProductsToHistorySnapshot(lead.products),
           updatedAt: lead.createdAt,
           updatedBy: creatorName ? { name: creatorName } : undefined,
@@ -1437,20 +1435,21 @@ export default function FollowupLeadsPage() {
                       const priorityColors = {
                         Hot: 'bg-red-100 text-red-700 border-red-200',
                         Warm: 'bg-orange-100 text-orange-700 border-orange-200',
-                        Cold: 'bg-blue-100 text-blue-700 border-blue-200',
-                        'Visit Again': 'bg-yellow-100 text-yellow-700 border-yellow-200',
-                        'Yet to Visit': 'bg-blue-100 text-blue-700 border-blue-200',
-                        'Not Met Management': 'bg-blue-100 text-blue-700 border-blue-200',
+                        // Cold / Visit Again / Yet to Visit / Not Interested: neutral grey (same as the app).
+                        Cold: 'bg-gray-100 text-gray-700 border-gray-200',
+                        'Visit Again': 'bg-gray-100 text-gray-700 border-gray-200',
+                        'Yet to Visit': 'bg-gray-100 text-gray-700 border-gray-200',
+                        'Not Met Management': 'bg-gray-100 text-gray-700 border-gray-200',
                         'Not Interested': 'bg-gray-100 text-gray-700 border-gray-200',
                         Dropped: 'bg-gray-100 text-gray-700 border-gray-200',
                       }
                       const priorityDotColors = {
                         Hot: 'bg-red-500 ring-red-200',
                         Warm: 'bg-orange-500 ring-orange-200',
-                        Cold: 'bg-blue-500 ring-blue-200',
-                        'Visit Again': 'bg-yellow-500 ring-yellow-200',
-                        'Yet to Visit': 'bg-blue-500 ring-blue-200',
-                        'Not Met Management': 'bg-blue-500 ring-blue-200',
+                        Cold: 'bg-gray-500 ring-gray-200',
+                        'Visit Again': 'bg-gray-500 ring-gray-200',
+                        'Yet to Visit': 'bg-gray-500 ring-gray-200',
+                        'Not Met Management': 'bg-gray-500 ring-gray-200',
                         'Not Interested': 'bg-gray-500 ring-gray-200',
                         Dropped: 'bg-gray-500 ring-gray-200',
                       }
@@ -1458,7 +1457,7 @@ export default function FollowupLeadsPage() {
                       return (
                         <div key={entryKey} className="relative pl-12">
                           {/* Timeline Dot */}
-                          <div className={`absolute left-0 top-1.5 w-8 h-8 rounded-full ${priorityDotColors[leadStatus as keyof typeof priorityDotColors] || priorityDotColors.Hot} ring-4 ring-white flex items-center justify-center shadow-lg`}>
+                          <div className={`absolute left-0 top-1.5 w-8 h-8 rounded-full ${priorityDotColors[leadStatus as keyof typeof priorityDotColors] || priorityDotColors['Yet to Visit']} ring-4 ring-white flex items-center justify-center shadow-lg`}>
                             <div className="w-2 h-2 rounded-full bg-white"></div>
                           </div>
                           
@@ -1472,7 +1471,7 @@ export default function FollowupLeadsPage() {
                                     {formatDateTime(item.updatedAt)}
                                   </span>
                                   {leadStatus && leadStatus !== 'Cold' ? (
-                                    <span className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${priorityColors[leadStatus as keyof typeof priorityColors] || priorityColors.Hot}`}>
+                                    <span className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${priorityColors[leadStatus as keyof typeof priorityColors] || priorityColors['Yet to Visit']}`}>
                                       {leadStatus}
                                     </span>
                                   ) : null}

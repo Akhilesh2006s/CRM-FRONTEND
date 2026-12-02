@@ -52,7 +52,13 @@ import { resolveMyClientsDcStatus } from '../../utils/myClientsDcStatus';
 
 /** A DC completed at the warehouse moves from My Orders to My Clients. */
 const isCompletedDc = (dc: any) =>
+  dc?.dealStage === 'client' ||
   String(dc?.status || '').toLowerCase() === 'completed' || ['delivery_confirmation', 'billing'].includes(dc?.workflow?.stage);
+/**
+ * A lead with no PO yet (only its placeholder 'created' DC) stays on Follow-up Leads, not My Orders.
+ * The server sends dealStage ('lead' | 'order' | 'client') on /dc/employee/my.
+ */
+const isLeadDc = (dc: any) => dc?.dealStage === 'lead' || dc?.workflow?.stage === 'lead_followup';
 
 export default function DCClientScreen({ navigation, route }: any) {
   // Bottom sheets stay above the phone's navigation bar.
@@ -390,7 +396,7 @@ export default function DCClientScreen({ navigation, route }: any) {
   };
 
   const filteredDCs = dcs
-    .filter((dc) => (view === 'orders' ? !isCompletedDc(dc) : isCompletedDc(dc)))
+    .filter((dc) => (view === 'orders' ? !isCompletedDc(dc) && !isLeadDc(dc) : isCompletedDc(dc)))
     .filter((dc) => {
       const words = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
       if (!words.length) return true;
