@@ -165,7 +165,7 @@ export default function DCClientScreen({ navigation, route }: any) {
             await loadDCs();
             Alert.alert(
               created?.existing ? 'Already added' : 'Added',
-              `${year} row is ready. Upload the PO for ${year}, then Request DC.`,
+              `${year} row is ready. Upload the PO for ${year}, then Upload DC.`,
               [{ text: 'Upload PO', onPress: () => navigation.navigate('ClientEditPO', { orderId: created.orderId, dcId: created.dcId || undefined }) }]
             );
           } catch (e: any) {
@@ -359,10 +359,10 @@ export default function DCClientScreen({ navigation, route }: any) {
     }
     if (!canRequestDC(dc)) {
       showAlert(
-        'Request DC locked',
+        'Upload DC locked',
         isPoChangePending(dc)
           ? 'Waiting for manager approval on PO change.'
-          : 'Request DC is not available for this client right now.',
+          : 'Upload DC is not available for this client right now.',
       );
       return;
     }
@@ -563,7 +563,7 @@ export default function DCClientScreen({ navigation, route }: any) {
               requestDC:
                 canEditRequest && !isDcRequested(dc)
                   ? {
-                      label: isPoChangePending(dc) ? 'Waiting for Approval' : isPendingPoEdit(dc) ? 'Waiting for Manager' : 'Request DC',
+                      label: isPoChangePending(dc) ? 'Waiting for Approval' : isPendingPoEdit(dc) ? 'Waiting for Manager' : 'Upload DC',
                       disabled: !orderId || !canRequestDC(dc),
                       onPress: () => handleRequestDC(dc),
                     }

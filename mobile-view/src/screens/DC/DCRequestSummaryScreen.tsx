@@ -403,7 +403,7 @@ export default function DCRequestSummaryScreen({ navigation, route }: any) {
           },
         });
       } catch (err: any) {
-        throw new Error(err?.message || 'Request DC did not reach Closed Sales. Please try Request DC again.');
+        throw new Error(err?.message || 'Upload DC did not reach Closed Sales. Please try Upload DC again.');
       }
 
       showAlert(
@@ -423,14 +423,14 @@ export default function DCRequestSummaryScreen({ navigation, route }: any) {
   };
 
   if (loading) {
-    return <ScreenShell title="Request DC" loading>{null}</ScreenShell>;
+    return <ScreenShell title="Upload DC" loading>{null}</ScreenShell>;
   }
 
   if (!order) return null;
 
   if (order.status === 'dc_requested') {
     return (
-      <ScreenShell title="Request DC" subtitle={order.school_name || undefined} loading={loading}>
+      <ScreenShell title="Upload DC" subtitle={order.school_name || undefined} loading={loading}>
         <EmptyState
           icon="✅"
           title="Already sent to Closed Sales"
@@ -497,9 +497,9 @@ export default function DCRequestSummaryScreen({ navigation, route }: any) {
   const hasSpecimens = rows.some((r) => isSpecimenRow(r));
 
   return (
-    <ScreenShell title="Request DC" subtitle={order.school_name || undefined} loading={loading} noScroll>
+    <ScreenShell title="Upload DC" subtitle={order.school_name || undefined} loading={loading} noScroll>
       <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer} keyboardShouldPersistTaps="handled">
-        <Text style={styles.subtitle}>Review, then tap Request DC to send it to Closed Sales.</Text>
+        <Text style={styles.subtitle}>Review, then tap Upload DC to send it to Closed Sales.</Text>
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Client / School</Text>
@@ -631,7 +631,7 @@ export default function DCRequestSummaryScreen({ navigation, route }: any) {
         </View>
         <View style={styles.flex1}>
           <WebButton
-            title="Request DC"
+            title="Upload DC"
             onPress={handleRequestDC}
             loading={submitting}
             disabled={submitting || (termSplit.hasMixedTerms && !routing)}

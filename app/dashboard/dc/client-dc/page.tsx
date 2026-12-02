@@ -1428,6 +1428,7 @@ function ClientDCPageInner() {
           area: pe?.area || dcOrder.area || '',
           city: pe?.city || dcOrder.city || '',
         }
+        displayData._dcOrderId = dcOrderId
         setDcOrderData(displayData)
         
         // Load delivery address from displayData
@@ -1458,6 +1459,7 @@ function ClientDCPageInner() {
             transport_location: listTransport.transport_location,
             transportation_landmark: listTransport.transportation_landmark,
             pincode: listTransport.pincode,
+            _dcOrderId: dcOrderId,
           })
           deliveryData = { ...deliveryData, pincode: listTransport.pincode || '' }
         } else {
@@ -1968,7 +1970,11 @@ function ClientDCPageInner() {
       ''
 
     if (!transportName.trim() || !transportLocation.trim() || !transportPincode.trim()) {
-      toast.error('Please fill Transport Name, Transport Location, and Pincode in Edit PO before requesting DC.')
+      toast.error('Please fill Transport Name, Transport Location, and Pincode in Transport Details before uploading the DC.')
+      return
+    }
+    if (!/^\d{6}$/.test(transportPincode.trim())) {
+      toast.error('Pincode must be 6 digits.')
       return
     }
 
@@ -1991,6 +1997,18 @@ function ClientDCPageInner() {
 
     setSavingClientDC(true)
     try {
+      // Save the transport details typed here onto the deal (same fields as Edit PO).
+      if (dcOrderData?._dcOrderId) {
+        await apiRequest(`/dc-orders/${dcOrderData._dcOrderId}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            transport_name: transportName.trim(),
+            transport_location: transportLocation.trim(),
+            transportation_landmark: String(dcOrderData?.transportation_landmark || '').trim(),
+            pincode: transportPincode.trim(),
+          }),
+        })
+      }
       const defaultStudentCategory =
         dcOrderData?.school_type === 'Existing' ? 'Existing Students' : 'New Students'
 
@@ -4336,21 +4354,18 @@ function ClientDCPageInner() {
                 </div>
               )}
 
-            {/* Transport Details (from Edit PO / DcOrder) */}
+            {/* Transport Details (from Edit PO / DcOrder; editable here, saved on Upload DC) */}
             <div className="border rounded-lg p-6 space-y-4">
               <Label className="text-lg font-semibold mb-4 block">Transport Details</Label>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <Label>Transport Name</Label>
                   <Input
-                    value={
-                      dcOrderData?.transport_name ||
-                      (dcOrderData?.pendingEdit?.transport_name as string) ||
-                      ''
-                    }
-                    readOnly
-                    disabled
-                    className="bg-neutral-50"
+                    value={dcOrderData?.transport_name ?? ''}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      setDcOrderData((prev: any) => ({ ...(prev || {}), transport_name: v }))
+                    }}
                   />
                 </div>
                 <div>
@@ -4360,40 +4375,33 @@ function ClientDCPageInner() {
                 <div>
                   <Label>Transport Location</Label>
                   <Input
-                    value={
-                      dcOrderData?.transport_location ||
-                      (dcOrderData?.pendingEdit?.transport_location as string) ||
-                      ''
-                    }
-                    readOnly
-                    disabled
-                    className="bg-neutral-50"
+                    value={dcOrderData?.transport_location ?? ''}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      setDcOrderData((prev: any) => ({ ...(prev || {}), transport_location: v }))
+                    }}
                   />
                 </div>
                 <div>
                   <Label>Transportation Landmark</Label>
                   <Input
-                    value={
-                      dcOrderData?.transportation_landmark ||
-                      (dcOrderData?.pendingEdit?.transportation_landmark as string) ||
-                      ''
-                    }
-                    readOnly
-                    disabled
-                    className="bg-neutral-50"
+                    value={dcOrderData?.transportation_landmark ?? ''}
+                    onChange={(e) => {
+                      const v = e.target.value
+                      setDcOrderData((prev: any) => ({ ...(prev || {}), transportation_landmark: v }))
+                    }}
                   />
                 </div>
                 <div>
                   <Label>Pincode</Label>
                   <Input
-                    value={
-                      dcOrderData?.pincode ||
-                      (dcOrderData?.pendingEdit?.pincode as string) ||
-                      ''
-                    }
-                    readOnly
-                    disabled
-                    className="bg-neutral-50"
+                    value={dcOrderData?.pincode ?? ''}
+                    onChange={(e) => {
+                      const v = e.target.value.replace(/\D/g, '').slice(0, 6)
+                      setDcOrderData((prev: any) => ({ ...(prev || {}), pincode: v }))
+                    }}
+                    inputMode="numeric"
+                    maxLength={6}
                   />
                 </div>
               </div>
