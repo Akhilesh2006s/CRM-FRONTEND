@@ -6,6 +6,8 @@ import { PayrollDetailsFields, emptyPayrollDetails, payrollDetailsFromEmployee, 
 import { BankDetailsFields, bankDetailsError, bankDetailsFromEmployee, bankDetailsPayload, emptyBankDetails, type BankDetails } from '@/components/employees/BankDetailsFields'
 import { employeeDocHref, employeeDocName, PASSBOOK_ACCEPT, uploadEmployeeDoc } from '@/lib/employeeDocs'
 import { formatEmployeeCode } from '@/lib/employeeCode'
+import LocationPicker from '@/components/employees/LocationPicker'
+import { validLatLng } from '@/lib/latLng'
 import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -147,6 +149,8 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
     ] as { relation: string; name: string; mobile: string; aadhaarUrl: string }[],
     aadhaarUrl: '',
     locationPhotoUrl: '',
+    locationLatitude: '',
+    locationLongitude: '',
     bankPassbookUrl: '',
   })
   /** The saved employee in edit mode. Fields it never had (older records) may stay blank. */
@@ -164,7 +168,6 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
   const needs = (key: string) => !isEdit || onFile(key)
   const [uploadingAadhaar, setUploadingAadhaar] = useState(false)
   const [uploadingRefAadhaar, setUploadingRefAadhaar] = useState<number | null>(null)
-  const [uploadingLocation, setUploadingLocation] = useState(false)
   const [uploadingPassport, setUploadingPassport] = useState(false)
   const [departments, setDepartments] = useState<string[]>([])
   const [canAddDepartment, setCanAddDepartment] = useState(false)
@@ -565,6 +568,8 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
       references: [refAt(0), refAt(1)],
       aadhaarUrl: String(emp.aadhaarUrl || ''),
       locationPhotoUrl: String(emp.locationPhotoUrl || ''),
+      locationLatitude: emp.locationLatitude != null ? String(emp.locationLatitude) : '',
+      locationLongitude: emp.locationLongitude != null ? String(emp.locationLongitude) : '',
       bankPassbookUrl: String(emp.bankPassbookUrl || ''),
     }))
     setDobParts(datePartsOf(dob))
@@ -898,6 +903,18 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
       }
       if (!form.aadhaarUrl.trim() && needs('aadhaarUrl')) {
         setError('Aadhaar upload is required')
+        setSubmitting(false)
+        return
+      }
+      const pickedLocation = validLatLng(form.locationLatitude, form.locationLongitude)
+      if ((form.locationLatitude || form.locationLongitude) && !pickedLocation) {
+        setError('Enter a valid latitude and longitude, or pin the location on the map')
+        setSubmitting(false)
+        return
+      }
+      const hadLocation = onFile('locationPhotoUrl') || onFile('locationLatitude')
+      if (!pickedLocation && !form.locationPhotoUrl.trim() && (!isEdit || hadLocation)) {
+        setError('Location is required: pin it on the map or enter latitude and longitude')
         setSubmitting(false)
         return
       }
@@ -1464,7 +1481,19 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
               {uploadingAadhaar ? 'Uploading…' : form.aadhaarUrl ? <UploadedDoc url={form.aadhaarUrl} replaceHint={isEdit} /> : 'PDF only'}
             </p>
           </div>
-          {/* Spec 3.5: no Location upload - an employee's location is GPS only (files already on record stay). */}
+          <div className="md:col-span-2">
+            <LocationPicker
+              required
+              latitude={form.locationLatitude}
+              longitude={form.locationLongitude}
+              onChange={(locationLatitude, locationLongitude) => setForm((f) => ({ ...f, locationLatitude, locationLongitude }))}
+            />
+            {form.locationPhotoUrl ? (
+              <p className="text-xs text-neutral-500 mt-1">
+                Older location file: <UploadedDoc url={form.locationPhotoUrl} />
+              </p>
+            ) : null}
+          </div>
           <div>
             <Label>Passport size photo (PDF) *</Label>
             <Input

@@ -11,6 +11,8 @@ import { useAuth } from '../../context/AuthContext';
 import EmployeeTaggingPicker, { supportsEmployeeTagging } from '../../components/EmployeeTaggingPicker';
 
 import DateField from '../../ui/DateField';
+import EmployeeLocationPicker from '../../components/EmployeeLocationPicker';
+import { validLatLng } from '../../lib/latLng';
 import { bankDetailsError, bankDetailsFromEmployee, bankDetailsPayload, emptyBankDetails } from '../../utils/bankDetails';
 import { employeeDateYmd, employeeDocName, openEmployeeDoc } from '../../utils/employeeDocs';
 import {
@@ -113,6 +115,8 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
     ] as Reference[],
     aadhaarUrl: '',
     locationPhotoUrl: '',
+    locationLatitude: '',
+    locationLongitude: '',
     passportPhotoUrl: '',
     onboardingChecklist: [] as string[],
     onboardingProductTraining: [] as string[],
@@ -286,6 +290,8 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
           references: [refAt(0), refAt(1)],
           aadhaarUrl: String(emp.aadhaarUrl || ''),
           locationPhotoUrl: String(emp.locationPhotoUrl || ''),
+          locationLatitude: emp.locationLatitude != null ? String(emp.locationLatitude) : '',
+          locationLongitude: emp.locationLongitude != null ? String(emp.locationLongitude) : '',
           passportPhotoUrl: String(emp.passportPhotoUrl || ''),
           onboardingChecklist: onboardingFromSaved(emp.onboardingChecklist),
           onboardingProductTraining: Array.isArray(emp.onboardingProductTraining) ? emp.onboardingProductTraining.map(String) : [],
@@ -590,6 +596,14 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
       if (temporaryError) return fail(temporaryError);
     }
     if (!form.aadhaarUrl.trim() && needs('aadhaarUrl')) return fail('Aadhaar upload is required');
+    const pickedLocation = validLatLng(form.locationLatitude, form.locationLongitude);
+    if ((form.locationLatitude || form.locationLongitude) && !pickedLocation) {
+      return fail('Enter a valid latitude and longitude, or pin the location on the map');
+    }
+    const hadLocation = onFile('locationPhotoUrl') || onFile('locationLatitude');
+    if (!pickedLocation && !form.locationPhotoUrl.trim() && (!isEdit || hadLocation)) {
+      return fail('Location is required: pin it on the map or enter latitude and longitude');
+    }
     const keepLegacyManager = isEdit && original?.role === 'Manager' && !onFile('assignedProductIds') && !productId;
     const keepLegacyTrainer =
       isEdit && original?.role === 'Trainer' && !onFile('trainerProducts') && !form.trainerProducts.length && !form.verticalManagerId;
@@ -885,7 +899,17 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
 
         <PageSection title="Documents" description="PDF files only.">
           <UploadRow label="Aadhaar *" url={form.aadhaarUrl} kind="aadhaar" uploadKey="aadhaar" onUrl={(u) => setForm((f) => ({ ...f, aadhaarUrl: u }))} />
-          {/* Spec 3.5: no Location upload - an employee's location is GPS only (files already on record stay). */}
+          <EmployeeLocationPicker
+            required
+            latitude={form.locationLatitude}
+            longitude={form.locationLongitude}
+            onChange={(locationLatitude, locationLongitude) => setForm((f) => ({ ...f, locationLatitude, locationLongitude }))}
+          />
+          {form.locationPhotoUrl ? (
+            <TouchableOpacity onPress={() => openEmployeeDoc(form.locationPhotoUrl)}>
+              <Text style={{ fontSize: 12, color: '#1D4ED8', marginBottom: 8 }}>Older location file: {employeeDocName(form.locationPhotoUrl)}</Text>
+            </TouchableOpacity>
+          ) : null}
           <UploadRow label="Passport size photo *" url={form.passportPhotoUrl} kind="passport" uploadKey="passport" onUrl={(u) => setForm((f) => ({ ...f, passportPhotoUrl: u }))} />
         </PageSection>
 

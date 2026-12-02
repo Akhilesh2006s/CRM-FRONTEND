@@ -208,7 +208,11 @@ export function EmployeeDetailsView({
 
       <Section title="Documents">
         <Field label="Aadhaar" value={doc(e.aadhaarUrl)} />
-        <Field label="Location" value={doc(e.locationPhotoUrl)} />
+        <Field label="Location" value={(e.locationLatitude != null && e.locationLongitude != null ? (
+          <a className="text-blue-600 underline" href={`https://www.google.com/maps?q=${e.locationLatitude},${e.locationLongitude}`} target="_blank" rel="noreferrer">
+            {e.locationLatitude}, {e.locationLongitude}
+          </a>
+        ) : doc(e.locationPhotoUrl))} />
         <Field label="Passport size photo" value={doc(e.passportPhotoUrl)} />
         <Field label="Bank passbook" value={doc(e.bankPassbookUrl)} />
         {references.map((ref, index) => (

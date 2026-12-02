@@ -10,6 +10,8 @@ export type LeaveBalance = {
   totalAvailable: number;
   holidayWorked: HolidayWorkedDay[];
   lopDaysThisYear: number;
+  /** Loss of pay this month (deducted from this month's salary). Older servers may not send it. */
+  lopDaysThisMonth?: number;
 };
 
 export type AllocationEntry = { date: string; fraction: number; source: 'monthly' | 'compoff' | 'lop'; sandwich?: boolean };
