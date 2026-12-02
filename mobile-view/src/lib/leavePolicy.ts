@@ -5,7 +5,16 @@ export type HolidayWorkedDay = { date: string; reason: 'Sunday' | 'Holiday'; nam
 export type LeaveBalance = {
   workType: 'field' | 'office';
   month: string;
-  monthlyPaidLeave: { allowance: number; used: number; remaining: number };
+  monthlyPaidLeave: {
+    allowance: number;
+    used: number;
+    /** Left to take now, carried-forward days included. */
+    remaining: number;
+    /** Unused paid leave brought from earlier months (older servers may not send it). */
+    carriedForward?: number;
+    /** Field staff: unused paid leave lapses on this day (31 March). Office staff: null, it keeps carrying forward. */
+    resetsOn?: string | null;
+  };
   compOff: { earned: number; used: number; available: number; resetsOn: string | null; financialYear: string };
   totalAvailable: number;
   holidayWorked: HolidayWorkedDay[];

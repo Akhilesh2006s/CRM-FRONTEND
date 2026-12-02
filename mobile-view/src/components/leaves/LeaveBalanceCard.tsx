@@ -8,6 +8,7 @@ export default function LeaveBalanceCard({ balance }: { balance: LeaveBalance | 
   if (!balance) return null;
   const m = balance.monthlyPaidLeave;
   const c = balance.compOff;
+  const carried = m.carriedForward ?? 0;
   return (
     <View style={styles.card}>
       <View style={styles.row}>
@@ -17,7 +18,7 @@ export default function LeaveBalanceCard({ balance }: { balance: LeaveBalance | 
             {m.used}
             <Text style={styles.of}> / {m.allowance}</Text>
           </Text>
-          <Text style={styles.of}>{m.remaining > 0 ? `${m.remaining} left` : 'None left'}</Text>
+          <Text style={styles.of}>{m.remaining > 0 ? `${m.remaining} left` : 'None left'}{carried > 0 ? ` (${carried} carried forward)` : ''}</Text>
         </View>
         <View style={styles.cell}>
           <Text style={styles.label}>Comp-Offs available</Text>
@@ -31,7 +32,10 @@ export default function LeaveBalanceCard({ balance }: { balance: LeaveBalance | 
       <Text style={styles.note}>
         {c.earned} earned, {c.used} used · {c.resetsOn ? `Comp-Offs reset on ${longDay(c.resetsOn)}` : 'Comp-Offs carry forward'}
       </Text>
-      <Text style={styles.note}>Sick Leave or Company Paid Leave, no salary deduction (1 paid leave a month).</Text>
+      <Text style={styles.note}>
+        Sick Leave or Company Paid Leave, no salary deduction (1 paid leave a month) ·{' '}
+        {m.resetsOn ? `Unused paid leave lapses on ${longDay(m.resetsOn)}` : 'Unused paid leave carries forward'}
+      </Text>
     </View>
   );
 }
