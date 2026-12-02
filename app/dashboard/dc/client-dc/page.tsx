@@ -263,7 +263,13 @@ function orderStepOf(stage?: string): number {
 }
 /** A DC completed at the warehouse moves from My Orders to My Clients. */
 const isCompletedDc = (d: any) =>
+  d?.dealStage === 'client' ||
   String(d?.status || '').toLowerCase() === 'completed' || ['delivery_confirmation', 'billing'].includes(d?.workflow?.stage)
+/**
+ * A lead with no PO yet (only its placeholder 'created' DC) stays on Follow-up Leads, not My Orders.
+ * The server sends dealStage ('lead' | 'order' | 'client') on /dc/employee/my.
+ */
+const isLeadDc = (d: any) => d?.dealStage === 'lead' || d?.workflow?.stage === 'lead_followup'
 
 export default function ClientDCPage() {
   return (
@@ -3050,7 +3056,7 @@ function ClientDCPageInner() {
 
   const filteredItems = useMemo(() => {
     let filtered = items
-    if (view === 'orders') filtered = filtered.filter((d) => !isCompletedDc(d))
+    if (view === 'orders') filtered = filtered.filter((d) => !isCompletedDc(d) && !isLeadDc(d))
     if (view === 'clients') filtered = filtered.filter((d) => isCompletedDc(d))
     
     // Search query filter

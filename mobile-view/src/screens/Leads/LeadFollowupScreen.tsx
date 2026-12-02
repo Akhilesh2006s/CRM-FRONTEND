@@ -23,7 +23,18 @@ import ScreenShell from '../../ui/ScreenShell';
 import { WebInput, WebSelect } from '../../ui/WebPrimitives';
 import { Card, CardTitle, InfoRow, ActionRow, EmptyState, toneFor, type Tone } from '../../ui/Kit';
 import { navigateRoot } from '../../navigation/navigationRef';
-import SchoolVisitActions, { useFieldDay, sameSchool } from '../../components/SchoolVisitActions';
+import SchoolVisitActions, {
+  useFieldDay,
+  sameSchool,
+  fieldPermissionStateOf,
+  fieldApprovalWaitingText,
+  fieldApprovalRejectedText,
+  openFieldDay,
+  checkInAtSchool,
+  FieldApprovalRequestModal,
+  FIELD_APPROVAL_LABELS,
+  type VisitSchool,
+} from '../../components/SchoolVisitActions';
 import {
   DROPPED_LINE_STATUSES,
   PRICED_LINE_STATUSES,
@@ -37,7 +48,6 @@ import {
 
 import { ymdToDmy } from '../../utils/dateFormat';
 const DEAL_PRODUCT_STATUS_ORDER = ['Hot', 'Warm', 'Visit Again', 'Yet to Visit', 'Not Interested'] as const;
-const SCHOOL_LEAD_STATUSES = new Set(['Hot', 'Warm', 'Cold']);
 const ALL_FOLLOWUP_STATUSES = ['Hot', 'Warm', 'Visit Again', 'Yet to Visit', 'Not Interested'] as const;
 /** Last year's product on a renewal: renewed, not renewed, or still being discussed. */
 const RENEWAL_LINE_STATUSES = ['Renewed', 'Not Renewed', 'Hot', 'Warm', 'Visit Again'] as const;
@@ -87,20 +97,25 @@ function deriveLeadPriorityFromDealProducts(products: { status?: string }[]): st
   return best || null;
 }
 
+/**
+ * Overall lead status: follows the product statuses whenever products exist (any Hot -> Hot, else
+ * any Warm -> Warm, else Visit Again, Yet to Visit, Not Interested). lead_status is only the
+ * school-level Hot/Warm/Cold mirror (default Cold), so it never overrides the products.
+ */
 function displayLeadDealPriority(lead: {
   priority?: string;
   lead_status?: string;
   products?: { status?: string }[];
 }): string {
-  const schoolLeadStatus = (lead.lead_status || '').trim();
-  if (schoolLeadStatus) return schoolLeadStatus;
-  const schoolPriority = (lead.priority || '').trim();
-  if (schoolPriority) return schoolPriority;
   if (Array.isArray(lead.products) && lead.products.length > 0) {
     const derived = deriveLeadPriorityFromDealProducts(lead.products);
     if (derived) return derived;
   }
-  return 'Warm';
+  const storedPriority = (lead.priority || '').trim();
+  if (storedPriority) return storedPriority;
+  const schoolLeadStatus = (lead.lead_status || '').trim();
+  if (schoolLeadStatus) return schoolLeadStatus;
+  return 'Yet to Visit';
 }
 
 function assigneeFromRecord(record: any): { id: string; name: string } {
@@ -209,8 +224,8 @@ function priorityTone(p?: string): Tone {
   const s = String(p || '').toLowerCase();
   if (s === 'hot') return 'error';
   if (s === 'warm') return 'warning';
-  if (s === 'cold' || s === 'yet to visit' || s === 'visit again') return 'info';
-  if (s === 'not interested') return 'neutral';
+  // Yet to Visit / Visit Again / Not Interested / Cold: neutral grey badge.
+  if (s === 'cold' || s === 'yet to visit' || s === 'visit again' || s === 'not interested' || s === 'not met management') return 'neutral';
   return toneFor(p);
 }
 
@@ -234,6 +249,58 @@ export default function LeadFollowupScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  /** School whose "Request field work approval" form is open (from the locked follow-up buttons). */
+  const [approvalSchool, setApprovalSchool] = useState<VisitSchool | null>(null);
+
+  /**
+   * Create Follow-up / Edit Lead need a check-in at this school. Say exactly what is missing for
+   * today (Start Day, field work approval, or the check-in itself) and offer that action.
+   */
+  const explainCheckInLock = (school: VisitSchool) => {
+    const day = fieldDay.day;
+    const state = fieldPermissionStateOf(day);
+    if (!day || state === 'no_day') {
+      Alert.alert('Start Day first', 'Start your day, then check in at this school to create a follow-up or edit the lead. You can view the history any time.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Start Day', onPress: openFieldDay },
+      ]);
+      return;
+    }
+    if (state === 'pending') {
+      Alert.alert('Waiting for field work approval', `${fieldApprovalWaitingText(day)} After approval, check in at this school to create a follow-up or edit the lead.`);
+      return;
+    }
+    if (state === 'required' || state === 'rejected') {
+      Alert.alert(
+        'Field work approval needed',
+        `${state === 'rejected' ? fieldApprovalRejectedText(day) : 'You started the day at the office.'} Request field work approval, then check in at this school to create a follow-up or edit the lead.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: FIELD_APPROVAL_LABELS.request, onPress: () => setApprovalSchool(school) },
+        ],
+      );
+      return;
+    }
+    if (day.openVisit) {
+      Alert.alert('Check out first', `You are checked in at ${day.openVisit.schoolName}. Check out there first, then check in at this school.`);
+      return;
+    }
+    Alert.alert('Check in first', 'Check in at this school to create a follow-up or edit the lead. You can view the history any time.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Check In',
+        onPress: async () => {
+          try {
+            await checkInAtSchool(school);
+            await fieldDay.reload();
+            Alert.alert('Checked in', `You are checked in at ${school.schoolName}.`);
+          } catch (e: any) {
+            Alert.alert('Could not check in', e?.response?.data?.message || e?.message || 'Something went wrong');
+          }
+        },
+      },
+    ]);
+  };
   const [showFollowUpDatePicker, setShowFollowUpDatePicker] = useState(false);
   const [selectedLead, setSelectedLead] = useState<any>(null);
   const [historyLead, setHistoryLead] = useState<any>(null);
@@ -615,18 +682,14 @@ export default function LeadFollowupScreen({ navigation }: any) {
         };
       });
 
+      // The overall status follows the products; the server derives and stores the same value.
+      // lead_status (school Hot/Warm/Cold mirror) is not echoed back so it cannot override them.
       const derivedPriority = deriveLeadPriorityFromDealProducts(validProducts);
-      const schoolLeadStatus = (selectedLead.lead_status || '').trim();
       const payload: any = {
         follow_up_date: followUpDateToIso(updateForm.follow_up_date),
         remarks: updateForm.remarks,
       };
-      if (SCHOOL_LEAD_STATUSES.has(schoolLeadStatus)) {
-        payload.lead_status = schoolLeadStatus;
-        payload.priority = schoolLeadStatus;
-      } else {
-        payload.priority = derivedPriority || selectedLead.priority || displayLeadDealPriority(selectedLead) || 'Warm';
-      }
+      payload.priority = derivedPriority || displayLeadDealPriority(selectedLead);
       payload.productsInterested = validProducts;
 
       // Use the endpoint that owns the record; a lead id falls back to dc-orders (legacy records).
@@ -685,7 +748,7 @@ export default function LeadFollowupScreen({ navigation }: any) {
         historyData.push({
           follow_up_date: lead.follow_up_date || null,
           remarks: lead.remarks || 'Lead created',
-          priority: lead.lead_status || displayLeadDealPriority(lead),
+          priority: displayLeadDealPriority(lead),
           productsInterested: leadProductsToInterestedRows(lead),
           updatedAt: lead.createdAt,
           updatedBy: { name: 'System' },
@@ -871,8 +934,9 @@ export default function LeadFollowupScreen({ navigation }: any) {
 
               {(() => {
                 const open = fieldDay.day?.openVisit;
-                const here = !!open && !!sameSchool(open, { schoolName: lead.school_name || 'School', schoolCode: lead.school_code || undefined, leadId: lead._id });
-                const needCheckIn = () => Alert.alert('Check in first', 'Check in at this school to create a follow-up or edit the lead. You can view the history any time.');
+                const visitSchool: VisitSchool = { schoolName: lead.school_name || 'School', schoolCode: lead.school_code || undefined, leadId: lead._id };
+                const here = !!open && !!sameSchool(open, visitSchool);
+                const needCheckIn = () => explainCheckInLock(visitSchool);
                 return (
               <ActionRow>
                 <TouchableOpacity
@@ -916,6 +980,13 @@ export default function LeadFollowupScreen({ navigation }: any) {
           );
         })
       )}
+
+      <FieldApprovalRequestModal
+        visible={!!approvalSchool}
+        onClose={() => setApprovalSchool(null)}
+        onSent={fieldDay.reload}
+        schoolName={approvalSchool?.schoolName}
+      />
 
       {/* Create Follow-up Modal */}
       <Modal visible={showUpdateModal} animationType="slide" transparent>
