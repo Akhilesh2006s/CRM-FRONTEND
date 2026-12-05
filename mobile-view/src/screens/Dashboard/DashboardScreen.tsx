@@ -67,12 +67,6 @@ export default function DashboardScreen() {
         <HomeSummaryCard />
         <TodayRemindersModal userId={(user as { _id?: string } | null)?._id} />
         <PendingAdvanceApprovalsCard />
-
-        <TouchableOpacity style={styles.menuCard} onPress={() => setMenuOpen(true)} activeOpacity={0.8}>
-          <Ionicons name="menu" size={22} color={colors.primaryDark} />
-          <Text style={styles.menuCardText}>Open the menu for all options</Text>
-          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-        </TouchableOpacity>
       </ScrollView>
       {/* Bottom bar: Home and Raise Ticket (every employee can raise a ticket). */}
       <View style={[styles.bottomBar, { paddingBottom: 8 + insets.bottom }]}>

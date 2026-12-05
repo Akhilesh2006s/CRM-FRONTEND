@@ -82,6 +82,9 @@ const apiError = (e: any, fallback: string) => e?.response?.data?.message || e?.
 export default function FieldDayScreen() {
   const { user } = useAuth();
   const isTrainer = user?.role === 'Trainer';
+  // Route map, GPS distance, time at schools and working time are for Admin / Super Admin monitoring only.
+  // Employees see the shortest road distance (Google Maps) and their school count.
+  const canMonitor = user?.role === 'Admin' || user?.role === 'Super Admin' || user?.isSuperAdmin === true;
   const [day, setDay] = useState<FieldDay | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -236,13 +239,13 @@ export default function FieldDayScreen() {
       {summary ? (
         <View style={styles.statsRow}>
           {summary.roadKm && summary.roadKm.bike != null ? (
-            <Stat label={summary.roadKm.car != null ? `Bike (Car ${summary.roadKm.car} km)` : 'Bike'} value={`${summary.roadKm.bike} km`} />
-          ) : (
+            <Stat label={summary.roadKm.car != null ? `Shortest · Bike (Car ${summary.roadKm.car} km)` : 'Shortest · Bike'} value={`${summary.roadKm.bike} km`} />
+          ) : canMonitor ? (
             <Stat label="Distance" value={`${(summary.distanceKm || 0).toFixed(2)} km`} />
-          )}
+          ) : null}
           <Stat label="Schools" value={String(summary.schoolCount)} />
-          <Stat label="At schools" value={hours(summary.schoolMinutes)} />
-          <Stat label="Working" value={hours(summary.workingMinutes)} />
+          {canMonitor ? <Stat label="At schools" value={hours(summary.schoolMinutes)} /> : null}
+          {canMonitor ? <Stat label="Working" value={hours(summary.workingMinutes)} /> : null}
         </View>
       ) : null}
 
@@ -322,7 +325,7 @@ export default function FieldDayScreen() {
         )
       ) : null}
 
-      {user?._id && (day?.attendance || summary?.timeline?.length) ? (
+      {canMonitor && user?._id && (day?.attendance || summary?.timeline?.length) ? (
         <DayRouteCard employeeId={user._id} refreshKey={day} />
       ) : null}
 
@@ -339,7 +342,7 @@ export default function FieldDayScreen() {
                 </Text>
                 <Text style={styles.muted}>
                   {time(e.at)} – {e.endAt ? time(e.endAt) : 'now'} · {hours(e.minutes)}
-                  {e.kind === 'trip' ? ` · ${(e.distanceKm || 0).toFixed(2)} km` : ''}
+                  {canMonitor && e.kind === 'trip' ? ` · ${(e.distanceKm || 0).toFixed(2)} km` : ''}
                 </Text>
               </View>
             </View>

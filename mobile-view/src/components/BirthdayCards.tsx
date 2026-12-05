@@ -16,7 +16,7 @@ type BirthdayRow = {
   birthday: string;
   turningAge?: number | null;
 };
-type BirthdaysResponse = { date: string; days: number; today: BirthdayRow[]; upcoming: BirthdayRow[] };
+type BirthdaysResponse = { date: string; days: number; scope?: 'month'; today: BirthdayRow[]; upcoming: BirthdayRow[] };
 
 const NON_EMPLOYEE_ROLES = ['Vendor', 'Partner', 'Franchise'];
 const HR_BIRTHDAY_ROLES = ['HR Manager', 'HR Executive'];
@@ -63,8 +63,14 @@ export function BirthdayWishCard({ role, style }: { role?: string; style?: Style
 function whenText(days: number) {
   if (days === 0) return 'Today';
   if (days === 1) return 'Tomorrow';
+  if (days === -1) return 'Yesterday';
+  if (days < 0) return `${-days} days ago`;
   return `In ${days} days`;
 }
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** Month name of the India date the server sent (YYYY-MM-DD). */
+const monthOf = (date?: string) => MONTHS[Number(String(date || '').slice(5, 7)) - 1] || '';
 
 /** HR dashboard: employees whose birthday is today and in the next 7 days (India date). */
 export function EmployeeBirthdaysCard({ role }: { role?: string }) {
@@ -77,7 +83,7 @@ export function EmployeeBirthdaysCard({ role }: { role?: string }) {
       if (!allowed) return undefined;
       let active = true;
       apiService
-        .get('/employees/birthdays?days=7')
+        .get('/employees/birthdays?scope=month')
         .then((res: BirthdaysResponse) => {
           if (active) {
             setData(res);
@@ -118,8 +124,10 @@ export function EmployeeBirthdaysCard({ role }: { role?: string }) {
         <>
           <Text style={styles.subTitle}>Today</Text>
           {data.today.length ? data.today.map(renderRow) : <Text style={styles.empty}>No birthdays today.</Text>}
-          <Text style={[styles.subTitle, { marginTop: 10 }]}>Next {data.days} days</Text>
-          {data.upcoming.length ? data.upcoming.map(renderRow) : <Text style={styles.empty}>No upcoming birthdays.</Text>}
+          <Text style={[styles.subTitle, { marginTop: 10 }]}>
+            {data.scope === 'month' ? `This month${monthOf(data.date) ? ` (${monthOf(data.date)})` : ''}` : `Next ${data.days} days`}
+          </Text>
+          {data.upcoming.length ? data.upcoming.map(renderRow) : <Text style={styles.empty}>No other birthdays this month.</Text>}
         </>
       ) : null}
     </View>

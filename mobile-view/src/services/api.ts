@@ -84,6 +84,22 @@ const API_BASE_URL = getApiUrl();
 /** @deprecated Use getApiUrl() */
 export const DEV_API_URL = API_BASE_URL;
 
+/**
+ * One login = one phone: when Admin resets the device or the login moves to a new phone,
+ * the server answers DEVICE_SIGNED_OUT and this phone is logged out (AuthContext sets the handler).
+ */
+let onDeviceSignedOut: ((message: string) => void) | null = null;
+export function setDeviceSignedOutHandler(handler: ((message: string) => void) | null) {
+  onDeviceSignedOut = handler;
+}
+axios.interceptors.response.use(undefined, (error) => {
+  const data = error?.response?.data;
+  if (error?.response?.status === 401 && data?.code === 'DEVICE_SIGNED_OUT' && onDeviceSignedOut) {
+    onDeviceSignedOut(String(data.message || 'You were signed out on this phone.'));
+  }
+  return Promise.reject(error);
+});
+
 class ApiService {
   private baseURL: string;
   private token: string = '';

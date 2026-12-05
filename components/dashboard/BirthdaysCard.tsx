@@ -17,13 +17,17 @@ type BirthdayRow = {
   birthday: string
   turningAge?: number | null
 }
-type BirthdaysResponse = { date: string; days: number; today: BirthdayRow[]; upcoming: BirthdayRow[] }
+type BirthdaysResponse = { date: string; days: number; scope?: 'month'; today: BirthdayRow[]; upcoming: BirthdayRow[] }
 
 function whenText(days: number) {
   if (days === 0) return 'Today'
   if (days === 1) return 'Tomorrow'
+  if (days === -1) return 'Yesterday'
+  if (days < 0) return `${-days} days ago`
   return `In ${days} days`
 }
+
+const monthName = () => new Date().toLocaleString('en-IN', { month: 'long', timeZone: 'Asia/Kolkata' })
 
 function Row({ row }: { row: BirthdayRow }) {
   return (
@@ -42,16 +46,16 @@ function Row({ row }: { row: BirthdayRow }) {
   )
 }
 
-/** HR dashboard: employees whose birthday is today (India date) and in the next week. */
-export function BirthdaysCard({ days = 7 }: { days?: number }) {
+/** HR dashboard: employees whose birthday is today (India date) and all other birthdays this month. */
+export function BirthdaysCard() {
   const [data, setData] = useState<BirthdaysResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    apiRequest<BirthdaysResponse>(`/employees/birthdays?days=${days}`)
+    apiRequest<BirthdaysResponse>('/employees/birthdays?scope=month')
       .then(setData)
       .catch((e: any) => setError(e?.message || 'Could not load birthdays'))
-  }, [days])
+  }, [])
 
   return (
     <Card className="border-2 border-pink-200 bg-gradient-to-br from-pink-50 to-white p-5 shadow-lg">
@@ -76,9 +80,11 @@ export function BirthdaysCard({ days = 7 }: { days?: number }) {
             )}
           </div>
           <div>
-            <div className="text-sm font-semibold text-neutral-900">Next {data.days} days</div>
+            <div className="text-sm font-semibold text-neutral-900">
+              {data.scope === 'month' ? `This month (${monthName()})` : `Next ${data.days} days`}
+            </div>
             {data.upcoming.length === 0 ? (
-              <p className="mt-1 text-sm text-neutral-500">No upcoming birthdays.</p>
+              <p className="mt-1 text-sm text-neutral-500">No other birthdays this month.</p>
             ) : (
               <ul className="divide-y divide-pink-100">
                 {data.upcoming.map((row) => <Row key={row._id} row={row} />)}

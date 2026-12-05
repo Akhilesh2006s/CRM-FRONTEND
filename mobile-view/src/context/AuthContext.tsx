@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Application from 'expo-application';
-import { Platform } from 'react-native';
+import { Alert, Platform } from 'react-native';
 
 /** Android ID (per phone and app signing key) or the iOS vendor id; '' when unavailable. */
 async function phoneId(): Promise<string> {
@@ -12,7 +12,7 @@ async function phoneId(): Promise<string> {
     return '';
   }
 }
-import { apiService } from '../services/api';
+import { apiService, setDeviceSignedOutHandler } from '../services/api';
 
 interface User {
   permissions?: string[];
@@ -51,6 +51,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   useEffect(() => {
     checkAuth();
+  }, []);
+
+  // The login moved to another phone (or Admin reset this one): log out here, once.
+  useEffect(() => {
+    let shown = false;
+    setDeviceSignedOutHandler((message) => {
+      if (!sessionUser) return;
+      logout();
+      if (!shown) {
+        shown = true;
+        Alert.alert('Signed out', message, [{ text: 'OK', onPress: () => { shown = false; } }]);
+      }
+    });
+    return () => setDeviceSignedOutHandler(null);
   }, []);
 
   useEffect(() => {
