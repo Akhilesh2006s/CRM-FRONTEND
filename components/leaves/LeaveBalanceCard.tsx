@@ -21,7 +21,6 @@ export function LeaveBalanceCard({ balance }: { balance: LeaveBalance | null }) 
             {carried > 0 ? `${carried} carried forward · ` : ''}
             {m.resetsOn ? `Unused paid leave lapses on ${longDay(m.resetsOn)}` : 'Unused paid leave carries forward'}
           </div>
-          <div className="text-xs text-neutral-500">Sick Leave or Company Paid Leave, no salary deduction</div>
         </div>
         <div>
           <div className="text-xs uppercase tracking-wide text-neutral-500">Comp-Offs available</div>

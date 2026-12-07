@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Alert } from 'react-native';
 import { colors } from '../../theme/colors';
 import ScreenShell from '../../ui/ScreenShell';
@@ -9,6 +9,7 @@ import { leaveTypeLabel, leaveDayTypeLabel, leaveDayCount, formatLeaveDays } fro
 import LeaveApprovalStatus from '../../components/leaves/LeaveApprovalStatus';
 import LeaveBalanceCard from '../../components/leaves/LeaveBalanceCard';
 import LeavePaymentBreakdown from '../../components/leaves/LeavePaymentBreakdown';
+import PeriodFilter, { type Period, currentMonthPeriod, overlapsPeriod, periodLabel } from '../../components/PeriodFilter';
 import { type Holiday, type LeaveBalance, allocationOf, longDay, shortDay } from '../../lib/leavePolicy';
 
 export default function LeavesApprovedScreen({ navigation }: any) {
@@ -18,6 +19,13 @@ export default function LeavesApprovedScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
   const [balance, setBalance] = useState<LeaveBalance | null>(null);
   const [holidays, setHolidays] = useState<Holiday[]>([]);
+  const [period, setPeriod] = useState<Period>(() => currentMonthPeriod());
+  // Leaves whose dates touch the chosen month / date / range.
+  const shown = useMemo(() => leaves.filter((l) => overlapsPeriod(period, l.startDate, l.endDate)), [leaves, period]);
+  const totals = useMemo(() => {
+    const sum = (st: string) => shown.filter((l) => (l.status || 'Pending') === st).reduce((n, l) => n + leaveDayCount(l), 0);
+    return { approved: sum('Approved'), pending: sum('Pending'), rejected: sum('Rejected') };
+  }, [shown]);
 
   useEffect(() => {
     loadData();
@@ -71,10 +79,24 @@ export default function LeavesApprovedScreen({ navigation }: any) {
       }
     >
       <LeaveBalanceCard balance={balance} />
-      {leaves.length === 0 ? (
-        <EmptyState icon="🗓️" title="No leave requests yet" message="Tap Apply to request a leave." />
+      <PeriodFilter value={period} onChange={setPeriod} />
+      <Card>
+        <Text style={styles.totalTitle}>{`Leave count · ${periodLabel(period)}`}</Text>
+        <View style={styles.totalRow}>
+          <View style={styles.totalCell}><Text style={styles.totalLabel}>Requests</Text><Text style={styles.totalValue}>{shown.length}</Text></View>
+          <View style={styles.totalCell}><Text style={styles.totalLabel}>Approved</Text><Text style={[styles.totalValue, styles.green]}>{formatLeaveDays(totals.approved)}</Text></View>
+          <View style={styles.totalCell}><Text style={styles.totalLabel}>Pending</Text><Text style={[styles.totalValue, styles.amber]}>{formatLeaveDays(totals.pending)}</Text></View>
+          <View style={styles.totalCell}><Text style={styles.totalLabel}>Rejected</Text><Text style={[styles.totalValue, styles.red]}>{formatLeaveDays(totals.rejected)}</Text></View>
+        </View>
+      </Card>
+      {shown.length === 0 ? (
+        <EmptyState
+          icon="🗓️"
+          title={leaves.length === 0 ? 'No leave requests yet' : 'No leaves in this period'}
+          message={leaves.length === 0 ? 'Tap Apply to request a leave.' : 'Pick another month or date.'}
+        />
       ) : (
-        leaves.map((leave) => (
+        shown.map((leave) => (
           <Card key={leave._id}>
             <CardTitle
               title={leaveTypeLabel(leave.leaveType)}
@@ -128,5 +150,13 @@ const styles = StyleSheet.create({
   muted: { color: '#6B7280', fontSize: 13 },
   listRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6, gap: 8 },
   listText: { color: '#111827', fontSize: 14, flexShrink: 1 },
+  totalTitle: { fontSize: 13, fontWeight: '700', color: '#111827', marginBottom: 8 },
+  totalRow: { flexDirection: 'row', gap: 6 },
+  totalCell: { flex: 1 },
+  totalLabel: { fontSize: 11, color: '#6B7280', textTransform: 'uppercase' },
+  totalValue: { fontSize: 15, fontWeight: '700', color: colors.primaryDark, marginTop: 2 },
+  green: { color: '#047857' },
+  amber: { color: '#B45309' },
+  red: { color: '#B91C1C' },
   statusWrap: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#EEF2F7' },
 });
