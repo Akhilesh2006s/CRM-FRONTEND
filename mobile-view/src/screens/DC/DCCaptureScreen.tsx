@@ -11,6 +11,7 @@ import {
   Image,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { launchInAppCamera } from '../../services/photo';
 import { apiService } from '../../services/api';
 import { phoneDigitsError, sanitizePhoneDigits } from '../../utils/phone';
 import { captureSubmitGps, getCurrentLocation, getTownFromPincode } from '../../services/location';
@@ -116,7 +117,7 @@ export default function DCCaptureScreen({ navigation, route }: any) {
         return;
       }
 
-      const result = await ImagePicker.launchCameraAsync({
+      const result = await launchInAppCamera({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [4, 3],

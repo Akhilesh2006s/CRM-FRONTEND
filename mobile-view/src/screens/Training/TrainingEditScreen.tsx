@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
+import { launchInAppCamera } from '../../services/photo';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
@@ -229,7 +230,7 @@ export default function TrainingEditScreen({ navigation, route }: any) {
       showAlert('Permission needed', 'Camera access is required.');
       return;
     }
-    const result = await ImagePicker.launchCameraAsync({
+    const result = await launchInAppCamera({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.85,
       allowsEditing: false,

@@ -654,14 +654,24 @@ ${warning}` : 'New school lead created successfully.');
           placeholder="Enter landmark"
         />
 
-        <WebSelect
-          label="Area *"
-          value={form.area}
-          onValueChange={(v) => setForm((f) => ({ ...f, area: v }))}
-          items={areaItems}
-          placeholder={areas.length === 0 ? 'Enter pincode to load areas' : 'Select exact area'}
-          disabled={areas.length === 0}
-        />
+        {areas.length === 0 && form.pincode.length === 6 && !loadingPincode ? (
+          // Any pincode is allowed: when it is not found, type the area (and state / district above).
+          <FormField
+            label="Area *"
+            value={form.area}
+            onChangeText={(text) => setForm((f) => ({ ...f, area: text }))}
+            placeholder="Type the area / village name"
+          />
+        ) : (
+          <WebSelect
+            label="Area *"
+            value={form.area}
+            onValueChange={(v) => setForm((f) => ({ ...f, area: v }))}
+            items={areaItems}
+            placeholder={areas.length === 0 ? 'Enter pincode to load areas' : 'Select exact area'}
+            disabled={areas.length === 0}
+          />
+        )}
         <Text style={styles.hint}>Select the exact post office area for this location.</Text>
 
         <View style={styles.textAreaContainer}>

@@ -192,6 +192,8 @@ import ReportsOperationalScreen from './src/screens/Reports/ReportsOperationalSc
 import SettingsRolesScreen from './src/screens/Settings/SettingsRolesScreen';
 import MyTripsScreen from './src/screens/Expenses/MyTripsScreen';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
+import { InAppCameraHost } from './src/components/InAppCamera';
+import { askAppPermissions } from './src/services/appPermissions';
 import { Component } from 'react';
 
 const Stack = createNativeStackNavigator();
@@ -521,6 +523,12 @@ function AppNavigator() {
     return undefined;
   }, [user]);
 
+  // Camera, location and notifications are asked right after login, not in the middle of a check-in.
+  const userId = (user as { _id?: string } | null)?._id;
+  useEffect(() => {
+    if (userId) void askAppPermissions();
+  }, [userId]);
+
   return (
     <View style={{ flex: 1 }}>
       <NavigationContainer ref={rootNavigationRef}>
@@ -545,6 +553,7 @@ export default function App() {
       <SafeAreaProvider>
         <AuthProvider>
           <AppNavigator />
+          <InAppCameraHost />
         </AuthProvider>
       </SafeAreaProvider>
     </ErrorBoundary>
