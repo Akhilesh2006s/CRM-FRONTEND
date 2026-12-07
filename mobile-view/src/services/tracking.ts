@@ -47,13 +47,18 @@ export async function sendLocationPing(source: PingSource): Promise<boolean> {
   try {
     const loc = await getCurrentLocation({ requestPermission: source === 'manual' });
     if (AppState.currentState !== 'active') return false;
-    await apiService.post('/tracking/ping', {
+    const res: any = await apiService.post('/tracking/ping', {
       latitude: loc.latitude,
       longitude: loc.longitude,
       recordedAt: new Date().toISOString(),
       source,
       ...(await batteryInfo()),
     });
+    // No day running today: stop the timer and the day's GPS.
+    if (source === 'foreground' && res?.stop === true) {
+      await stopDayTracking();
+      return false;
+    }
     return true;
   } catch (err) {
     // GPS off or permission denied: still report battery and GPS status to Admin.
@@ -136,7 +141,7 @@ TaskManager.defineTask(DAY_GPS_TASK, async ({ data, error }) => {
   if (!locations.length) return;
   try {
     const battery = await batteryInfo();
-    await apiService.post('/tracking/ping', {
+    const res: any = await apiService.post('/tracking/ping', {
       pings: locations.map((l, i) => ({
         ...(i === locations.length - 1 ? battery : {}),
         latitude: l.coords.latitude,
@@ -147,6 +152,8 @@ TaskManager.defineTask(DAY_GPS_TASK, async ({ data, error }) => {
         source: 'background',
       })),
     });
+    // No day running today (not started, already ended, or left open from an earlier day): stop GPS.
+    if (res?.stop === true) await stopDayTracking();
   } catch {
     // No network: the next batch carries on; the day's distance uses what reached the server.
   }
@@ -248,8 +255,13 @@ export async function stopDayTracking(): Promise<void> {
 }
 
 /** Match GPS to the attendance: on while today's day is started and not ended. */
-export async function syncDayTracking(attendance: { endTime?: string | null } | null | undefined): Promise<void> {
-  // On app open: start the day's GPS again when the day is running.
-  if (attendance && !attendance.endTime) await startDayTracking({ explain: false });
+export async function syncDayTracking(
+  attendance: { startTime?: string | null; endTime?: string | null } | null | undefined,
+): Promise<void> {
+  // On app open: start the day's GPS again only when today's day is running (a day left open from an
+  // earlier date does not track today).
+  const ist = (d: string | number | Date) => new Date(new Date(d).getTime() + 5.5 * 3600000).toISOString().slice(0, 10);
+  const today = attendance?.startTime ? ist(attendance.startTime) === ist(Date.now()) : true;
+  if (attendance && !attendance.endTime && today) await startDayTracking({ explain: false });
   else await stopDayTracking();
 }
