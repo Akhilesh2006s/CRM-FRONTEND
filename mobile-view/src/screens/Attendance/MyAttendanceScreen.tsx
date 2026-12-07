@@ -1,11 +1,12 @@
-import React, { useCallback, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { attendanceBadge, attendanceTone } from '../../utils/attendanceStatus';
 import { useFocusEffect } from '@react-navigation/native';
 import ScreenShell from '../../ui/ScreenShell';
 import MessageBanner from '../../components/MessageBanner';
 import AttendanceCard, { attendanceReasonLabel } from '../../components/AttendanceCard';
 import { apiService } from '../../services/api';
+import PeriodFilter, { type Period, currentMonthPeriod, overlapsPeriod, periodLabel } from '../../components/PeriodFilter';
 import { Card, CardTitle, InfoRow, EmptyState, SectionTitle, Badge } from '../../ui/Kit';
 
 type AttendanceRow = {
@@ -34,10 +35,16 @@ export default function MyAttendanceScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  // Opens on this month; the filter picks another month, one date or a date range.
+  const [period, setPeriod] = useState<Period>(() => currentMonthPeriod());
 
   const load = useCallback(async () => {
     try {
-      const history = await apiService.get('/attendance/history');
+      // The server compares in UTC, so ask from the day before and keep the phone's own dates below.
+      const from = new Date(`${period.from}T00:00:00`);
+      from.setDate(from.getDate() - 1);
+      const fromDate = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
+      const history = await apiService.get(`/attendance/history?fromDate=${fromDate}&toDate=${period.to}`);
       setRows(Array.isArray(history) ? history : []);
       setError('');
     } catch (e: any) {
@@ -46,13 +53,15 @@ export default function MyAttendanceScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [period]);
 
   useFocusEffect(
     useCallback(() => {
       load();
     }, [load])
   );
+
+  const shown = useMemo(() => rows.filter((r) => overlapsPeriod(period, r.startTime, r.startTime)), [rows, period]);
 
   return (
     <ScreenShell
@@ -67,11 +76,13 @@ export default function MyAttendanceScreen() {
     >
       <AttendanceCard onChange={load} />
       <SectionTitle>History</SectionTitle>
+      <PeriodFilter value={period} onChange={(p) => { setLoading(true); setPeriod(p); }} />
       {error ? <MessageBanner type="error" message={error} onDismiss={() => setError('')} /> : null}
-      {rows.length === 0 && !error ? (
-        <EmptyState icon="🕒" title="No attendance yet" message="Your days will show here." />
+      {!error ? <Text style={styles.count}>{`${shown.length} ${shown.length === 1 ? 'day' : 'days'} · ${periodLabel(period)}`}</Text> : null}
+      {shown.length === 0 && !error ? (
+        <EmptyState icon="🕒" title="No attendance in this period" message="Pick another month or date." />
       ) : (
-        rows.map((row) => (
+        shown.map((row) => (
           <Card key={row._id} style={styles.card}>
             <CardTitle
               title={attendanceReasonLabel(row.attendanceReason)}
@@ -96,5 +107,6 @@ export default function MyAttendanceScreen() {
 
 const styles = StyleSheet.create({
   card: { padding: 14 },
+  count: { fontSize: 12, color: '#6B7280', marginBottom: 8 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
 });

@@ -32,10 +32,6 @@ export default function LeaveBalanceCard({ balance }: { balance: LeaveBalance | 
       <Text style={styles.note}>
         {c.earned} earned, {c.used} used · {c.resetsOn ? `Comp-Offs reset on ${longDay(c.resetsOn)}` : 'Comp-Offs carry forward'}
       </Text>
-      <Text style={styles.note}>
-        Sick Leave or Company Paid Leave, no salary deduction (1 paid leave a month) ·{' '}
-        {m.resetsOn ? `Unused paid leave lapses on ${longDay(m.resetsOn)}` : 'Unused paid leave carries forward'}
-      </Text>
     </View>
   );
 }

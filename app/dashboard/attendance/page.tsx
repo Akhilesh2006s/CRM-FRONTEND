@@ -1,6 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { PeriodFilter, type Period, currentMonthPeriod, overlapsPeriod, periodLabel, ymd } from '@/components/PeriodFilter'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -96,11 +97,17 @@ export default function MyAttendancePage() {
   const [form, setForm] = useState({ attendanceReason: 'office', town: '', pincode: '', remarks: '' })
   const [photo, setPhoto] = useState('')
   const [exitPhoto, setExitPhoto] = useState('')
+  // Opens on this month; the filter picks another month, one date or a date range.
+  const [period, setPeriod] = useState<Period>(() => currentMonthPeriod())
+  const shown = useMemo(() => rows.filter((r) => overlapsPeriod(period, r.startTime, r.startTime)), [rows, period])
 
   const load = useCallback(async () => {
     try {
+      // The server compares in UTC, so ask from the day before and keep local dates when showing.
+      const from = new Date(`${period.from}T00:00:00`)
+      from.setDate(from.getDate() - 1)
       const [history, current] = await Promise.all([
-        apiRequest<AttendanceRow[]>('/attendance/history'),
+        apiRequest<AttendanceRow[]>(`/attendance/history?fromDate=${ymd(from)}&toDate=${period.to}`),
         apiRequest<{ attendance: AttendanceRow | null; isActive: boolean }>('/attendance/current'),
       ])
       setRows(Array.isArray(history) ? history : [])
@@ -111,7 +118,7 @@ export default function MyAttendancePage() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [period])
 
   useEffect(() => {
     load()
@@ -280,11 +287,13 @@ export default function MyAttendancePage() {
         </Card>
       )}
 
+      <PeriodFilter value={period} onChange={(p) => { setLoading(true); setPeriod(p) }} />
       <Card className="p-0 overflow-x-auto">
+        {!loading && !error && <p className="px-4 pt-3 text-sm text-neutral-600">{shown.length} {shown.length === 1 ? 'day' : 'days'} · {periodLabel(period)}</p>}
         {loading && <p className="p-4 text-sm">Loading…</p>}
         {error && <p className="p-4 text-sm text-red-600">{error}</p>}
-        {!loading && !error && rows.length === 0 && <p className="p-4 text-sm text-neutral-600">No attendance records yet.</p>}
-        {!loading && rows.length > 0 && (
+        {!loading && !error && shown.length === 0 && <p className="p-4 text-sm text-neutral-600">No attendance in this period.</p>}
+        {!loading && shown.length > 0 && (
           <table className="w-full text-sm">
             <thead>
               <tr className="bg-neutral-100">
@@ -297,7 +306,7 @@ export default function MyAttendancePage() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {shown.map((row) => (
                 <tr key={row._id} className="border-t">
                   <td className="py-2 px-3">
                     {when(row.startTime)}

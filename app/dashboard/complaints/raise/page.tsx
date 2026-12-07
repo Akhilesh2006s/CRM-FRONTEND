@@ -131,7 +131,7 @@ export default function RaiseComplaintPage() {
             />
           </div>
           <Button type="submit" disabled={submitting}>
-            {submitting ? 'Sending…' : 'Send to coordinator'}
+            {submitting ? 'Sending…' : 'Send'}
           </Button>
         </form>
       </Card>

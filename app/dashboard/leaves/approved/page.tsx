@@ -1,10 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { apiRequest } from '@/lib/api'
 import { Card } from '@/components/ui/card'
 import { usePermissions } from '@/components/permissions/PermissionsProvider'
-import { leaveTypeLabel } from '@/lib/leaveTypes'
+import { leaveTypeLabel, leaveDayCount, formatLeaveDays } from '@/lib/leaveTypes'
+import { PeriodFilter, type Period, currentMonthPeriod, overlapsPeriod, periodLabel } from '@/components/PeriodFilter'
 import { LeaveDayTypeBadge } from '@/components/leaves/LeaveDayTypeBadge'
 import { LeaveApprovalStatus, type LeaveApprovalFields } from '@/components/leaves/LeaveApprovalStatus'
 import { LeaveBalanceCard } from '@/components/leaves/LeaveBalanceCard'
@@ -47,6 +48,13 @@ export default function EmployeeApprovedLeavesPage() {
   const [loading, setLoading] = useState(true)
   const [balance, setBalance] = useState<LeaveBalance | null>(null)
   const [holidays, setHolidays] = useState<Holiday[]>([])
+  const [period, setPeriod] = useState<Period>(() => currentMonthPeriod())
+  // Leaves whose dates touch the chosen month / date / range.
+  const shown = useMemo(() => items.filter((l) => overlapsPeriod(period, l.startDate, l.endDate)), [items, period])
+  const totals = useMemo(() => {
+    const sum = (st: string) => shown.filter((l) => (l.status || 'Pending') === st).reduce((n, l) => n + leaveDayCount(l), 0)
+    return { approved: sum('Approved'), pending: sum('Pending'), rejected: sum('Rejected') }
+  }, [shown])
 
   const load = async () => {
     if (!user?._id) {
@@ -82,6 +90,16 @@ export default function EmployeeApprovedLeavesPage() {
         </p>
       </div>
       <LeaveBalanceCard balance={balance} />
+      <PeriodFilter value={period} onChange={setPeriod} />
+      <Card className="p-4">
+        <div className="text-sm font-semibold text-neutral-900 mb-2">Leave count · {periodLabel(period)}</div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+          <div><div className="text-xs uppercase text-neutral-500">Requests</div><div className="text-lg font-semibold">{shown.length}</div></div>
+          <div><div className="text-xs uppercase text-neutral-500">Approved</div><div className="text-lg font-semibold text-emerald-700">{formatLeaveDays(totals.approved)}</div></div>
+          <div><div className="text-xs uppercase text-neutral-500">Pending</div><div className="text-lg font-semibold text-amber-700">{formatLeaveDays(totals.pending)}</div></div>
+          <div><div className="text-xs uppercase text-neutral-500">Rejected</div><div className="text-lg font-semibold text-red-700">{formatLeaveDays(totals.rejected)}</div></div>
+        </div>
+      </Card>
       <Card className="p-0 overflow-x-auto">
         {loading && <div className="p-4">Loading…</div>}
         {!loading && (
@@ -97,14 +115,14 @@ export default function EmployeeApprovedLeavesPage() {
               </tr>
             </thead>
             <tbody>
-              {items.length === 0 && !loading && (
+              {shown.length === 0 && !loading && (
                 <tr>
                   <td colSpan={6} className="py-4 px-3 text-center text-neutral-500">
-                    No leaves found
+                    No leaves in this period
                   </td>
                 </tr>
               )}
-              {items.map((l) => (
+              {shown.map((l) => (
                 <tr key={l._id} className="border-b last:border-0">
                   <td className="py-2 px-3">
                     <div>{leaveTypeLabel(l.leaveType)}</div>

@@ -101,7 +101,7 @@ export default function RaiseTicketScreen() {
           numberOfLines={4}
           style={styles.textArea}
         />
-        <WebButton title={submitting ? 'Sending…' : 'Send to coordinator'} onPress={onSubmit} disabled={submitting} loading={submitting} />
+        <WebButton title={submitting ? 'Sending…' : 'Send'} onPress={onSubmit} disabled={submitting} loading={submitting} />
       </PageSection>
 
       <PageSection title="My tickets">
