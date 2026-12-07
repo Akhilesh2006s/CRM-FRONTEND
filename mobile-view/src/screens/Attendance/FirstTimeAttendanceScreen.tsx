@@ -11,6 +11,7 @@ import {
   Image,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { launchInAppCamera } from '../../services/photo';
 import { useAuth } from '../../context/AuthContext';
 import LogoutButton from '../../components/LogoutButton';
 import { apiService } from '../../services/api';
@@ -43,7 +44,7 @@ export default function FirstTimeAttendanceScreen({ navigation }: any) {
         return;
       }
 
-      const result = await ImagePicker.launchCameraAsync({
+      const result = await launchInAppCamera({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [4, 3],

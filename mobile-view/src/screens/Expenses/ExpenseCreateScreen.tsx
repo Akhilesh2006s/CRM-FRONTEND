@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Modal, Platform, Alert } from 'react-native';
 import DateTimePicker from '../../ui/SafeDateTimePicker';
 import * as ImagePicker from 'expo-image-picker';
+import { launchInAppCamera } from '../../services/photo';
 import * as DocumentPicker from 'expo-document-picker';
 import { colors } from '../../theme/colors';
 import { typography } from '../../theme/typography';
@@ -180,7 +181,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
       showError('Camera access is required to take a bill photo.');
       return;
     }
-    const result = await ImagePicker.launchCameraAsync({ quality: 0.7 });
+    const result = await launchInAppCamera({ quality: 0.7 });
     if (result.canceled || !result.assets?.[0]) return;
     const a = result.assets[0];
     acceptFile({
