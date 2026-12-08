@@ -171,12 +171,12 @@ async function hasLocationPermission() {
   return fg.status === 'granted';
 }
 
-/** Live GPS for the running day: on, phone GPS off, or location permission not given. */
+/** Location for the day's check points: on, phone GPS off, or location permission not given. */
 export async function liveGpsState(): Promise<LiveGpsState> {
   try {
     if (!(await Location.hasServicesEnabledAsync())) return 'gps_off';
     if (!(await hasLocationPermission())) return 'needs_permission';
-    return (await Location.hasStartedLocationUpdatesAsync(DAY_GPS_TASK)) ? 'on' : 'starting';
+    return 'on';
   } catch {
     return 'needs_permission';
   }
@@ -207,37 +207,22 @@ export async function enableLiveGps(): Promise<LiveGpsState> {
 }
 
 /**
- * Start Day: keep GPS on until End Day. Needs only "While using the app" location permission;
- * the foreground service notification keeps GPS running when the app is in the background.
- * @returns whether the day's GPS is on
+ * Start Day. No GPS runs in the background any more: the location is taken only at Start Day, at
+ * each submission / visit, and at End Day, and the day's km is the Google Maps road distance between
+ * those points (server utils/dayDistance.js). This only makes sure location permission is given, and
+ * stops the all-day GPS an older app version may have left running.
+ * @returns whether location permission is given
  */
 export async function startDayTracking(_opts: { explain?: boolean } = {}): Promise<boolean> {
-  startForegroundTracking();
+  await stopDayTracking();
   void sendDeviceStatus();
   try {
     if (!(await hasLocationPermission())) {
       const asked = await Location.requestForegroundPermissionsAsync();
       if (asked.status !== 'granted') return false;
     }
-    if (await Location.hasStartedLocationUpdatesAsync(DAY_GPS_TASK)) return true;
-    await Location.startLocationUpdatesAsync(DAY_GPS_TASK, {
-      // A point every ~20 s / 40 m while moving, so the day's route follows the roads on the map
-      // and the km is measured along the way (not straight lines between far-apart points).
-      accuracy: Location.Accuracy.High,
-      timeInterval: 20 * 1000,
-      distanceInterval: 40,
-      deferredUpdatesInterval: 2 * 60 * 1000,
-      pausesUpdatesAutomatically: false,
-      showsBackgroundLocationIndicator: true,
-      foregroundService: {
-        notificationTitle: 'Viswam CRM: your day has started',
-        notificationBody: 'Location is tracked until you tap End Day.',
-        notificationColor: '#2563EB',
-      },
-    });
     return true;
-  } catch (err) {
-    console.warn('[tracking] day GPS failed:', (err as Error)?.message || err);
+  } catch {
     return false;
   }
 }
@@ -254,14 +239,9 @@ export async function stopDayTracking(): Promise<void> {
   }
 }
 
-/** Match GPS to the attendance: on while today's day is started and not ended. */
+/** On app open: no background GPS any more, so only stop the all-day GPS an older app version left running. */
 export async function syncDayTracking(
-  attendance: { startTime?: string | null; endTime?: string | null } | null | undefined,
+  _attendance?: { startTime?: string | null; endTime?: string | null } | null,
 ): Promise<void> {
-  // On app open: start the day's GPS again only when today's day is running (a day left open from an
-  // earlier date does not track today).
-  const ist = (d: string | number | Date) => new Date(new Date(d).getTime() + 5.5 * 3600000).toISOString().slice(0, 10);
-  const today = attendance?.startTime ? ist(attendance.startTime) === ist(Date.now()) : true;
-  if (attendance && !attendance.endTime && today) await startDayTracking({ explain: false });
-  else await stopDayTracking();
+  await stopDayTracking();
 }
