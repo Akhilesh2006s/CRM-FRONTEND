@@ -117,7 +117,7 @@ export default function SchoolTicket({ schoolCode, schoolName, town }: { schoolC
             </View>
             <Text style={styles.muted}>{date(t.createdAt)}</Text>
             {t.description ? <Text style={styles.desc}>{t.description}</Text> : null}
-            {t.resolutionNote ? <Text style={styles.desc}>Note: {t.resolutionNote}</Text> : null}
+            {t.resolutionNote ? <Text style={styles.desc}>Response: {t.resolutionNote}</Text> : null}
           </View>
         ))
       )}

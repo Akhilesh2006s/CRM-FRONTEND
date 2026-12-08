@@ -56,6 +56,12 @@ export default function LeaveRequestScreen({ navigation }: any) {
   const [showEndPicker, setShowEndPicker] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const [balance, setBalance] = useState<LeaveBalance | null>(null);
+  // Comp Off is offered only when the employee has comp-offs available.
+  const compOffAvailable = Number(balance?.compOff?.available) || 0;
+  const leaveTypeOptions = LEAVE_TYPE_OPTIONS.filter((o) => o.value !== 'Comp Off' || compOffAvailable > 0);
+  useEffect(() => {
+    if (balance && compOffAvailable <= 0 && form.leaveType === 'Comp Off') setForm((f) => ({ ...f, leaveType: 'Sick Leave' }));
+  }, [balance, compOffAvailable, form.leaveType]);
   const [preview, setPreview] = useState<LeaveAllocation | null>(null);
 
   const loadBalance = () => {
@@ -192,7 +198,7 @@ export default function LeaveRequestScreen({ navigation }: any) {
           label="Leave Type *"
           value={form.leaveType}
           onValueChange={(v) => setForm((f) => ({ ...f, leaveType: v }))}
-          items={LEAVE_TYPE_OPTIONS.map((o) => ({ label: o.label, value: o.value }))}
+          items={leaveTypeOptions.map((o) => ({ label: o.label, value: o.value }))}
         />
         <Text style={styles.hint}>{LEAVE_TYPE_HINTS[form.leaveType] || ''}</Text>
 

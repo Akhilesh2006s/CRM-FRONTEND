@@ -6,7 +6,9 @@ import ScreenShell from '../../ui/ScreenShell';
 import MessageBanner from '../../components/MessageBanner';
 import AttendanceCard, { attendanceReasonLabel } from '../../components/AttendanceCard';
 import { apiService } from '../../services/api';
-import PeriodFilter, { type Period, currentMonthPeriod, overlapsPeriod, periodLabel } from '../../components/PeriodFilter';
+import PeriodFilter, { type Period, currentMonthPeriod, overlapsPeriod, periodLabel, leaveDaysInPeriod, presentDaysInPeriod } from '../../components/PeriodFilter';
+import { useAuth } from '../../context/AuthContext';
+import { formatLeaveDays } from '../../lib/leaveTypes';
 import { Card, CardTitle, InfoRow, EmptyState, SectionTitle, Badge } from '../../ui/Kit';
 
 type AttendanceRow = {
@@ -37,6 +39,8 @@ export default function MyAttendanceScreen() {
   const [error, setError] = useState('');
   // Opens on this month; the filter picks another month, one date or a date range.
   const [period, setPeriod] = useState<Period>(() => currentMonthPeriod());
+  const { user } = useAuth();
+  const [leaves, setLeaves] = useState<any[]>([]);
 
   const load = useCallback(async () => {
     try {
@@ -46,6 +50,10 @@ export default function MyAttendanceScreen() {
       const fromDate = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}-${String(from.getDate()).padStart(2, '0')}`;
       const history = await apiService.get(`/attendance/history?fromDate=${fromDate}&toDate=${period.to}`);
       setRows(Array.isArray(history) ? history : []);
+      // Leaves for the period summary (a failure here only hides the leave count).
+      if (user?._id) {
+        apiService.get(`/leaves?employeeId=${user._id}`).then((l: any) => setLeaves(Array.isArray(l) ? l : [])).catch(() => setLeaves([]));
+      }
       setError('');
     } catch (e: any) {
       setError(e?.message || 'Failed to load attendance');
@@ -53,7 +61,7 @@ export default function MyAttendanceScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [period]);
+  }, [period, user?._id]);
 
   useFocusEffect(
     useCallback(() => {
@@ -62,6 +70,11 @@ export default function MyAttendanceScreen() {
   );
 
   const shown = useMemo(() => rows.filter((r) => overlapsPeriod(period, r.startTime, r.startTime)), [rows, period]);
+  const presentDays = useMemo(() => presentDaysInPeriod(rows, period), [rows, period]);
+  const leaveSum = useMemo(() => {
+    const sum = (st: string) => leaves.filter((l) => (l.status || 'Pending') === st).reduce((n, l) => n + leaveDaysInPeriod(l, period), 0);
+    return { approved: sum('Approved'), pending: sum('Pending') };
+  }, [leaves, period]);
 
   return (
     <ScreenShell
@@ -78,7 +91,22 @@ export default function MyAttendanceScreen() {
       <SectionTitle>History</SectionTitle>
       <PeriodFilter value={period} onChange={(p) => { setLoading(true); setPeriod(p); }} />
       {error ? <MessageBanner type="error" message={error} onDismiss={() => setError('')} /> : null}
-      {!error ? <Text style={styles.count}>{`${shown.length} ${shown.length === 1 ? 'day' : 'days'} · ${periodLabel(period)}`}</Text> : null}
+      {!error ? (
+        <Card style={styles.card}>
+          <Text style={styles.sumTitle}>{`Summary · ${periodLabel(period)}`}</Text>
+          <View style={styles.sumRow}>
+            <View style={styles.sumCell}>
+              <Text style={styles.sumLabel}>Total present days</Text>
+              <Text style={[styles.sumValue, styles.green]}>{presentDays}</Text>
+            </View>
+            <View style={styles.sumCell}>
+              <Text style={styles.sumLabel}>Leaves</Text>
+              <Text style={[styles.sumValue, styles.amber]}>{formatLeaveDays(leaveSum.approved)}</Text>
+              {leaveSum.pending > 0 ? <Text style={styles.sumNote}>{`+ ${formatLeaveDays(leaveSum.pending)} pending`}</Text> : null}
+            </View>
+          </View>
+        </Card>
+      ) : null}
       {shown.length === 0 && !error ? (
         <EmptyState icon="🕒" title="No attendance in this period" message="Pick another month or date." />
       ) : (
@@ -107,6 +135,13 @@ export default function MyAttendanceScreen() {
 
 const styles = StyleSheet.create({
   card: { padding: 14 },
-  count: { fontSize: 12, color: '#6B7280', marginBottom: 8 },
+  sumTitle: { fontSize: 13, fontWeight: '700', color: '#111827', marginBottom: 8 },
+  sumRow: { flexDirection: 'row', gap: 8 },
+  sumCell: { flex: 1 },
+  sumLabel: { fontSize: 11, color: '#6B7280', textTransform: 'uppercase' },
+  sumValue: { fontSize: 20, fontWeight: '700', marginTop: 2 },
+  sumNote: { fontSize: 12, color: '#6B7280', marginTop: 2 },
+  green: { color: '#047857' },
+  amber: { color: '#B45309' },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
 });

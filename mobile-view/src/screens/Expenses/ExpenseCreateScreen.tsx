@@ -237,7 +237,6 @@ export default function ExpenseCreateScreen({ navigation }: any) {
         errors.checkOutDate = 'Check-out must be on or after Check-in.';
       }
     }
-    if (!form.remarks.trim()) errors.remarks = 'Remarks are required.';
     if (!billOptional && billFiles.length === 0) errors.bill = 'Bill upload is required.';
     return errors;
   };
@@ -458,7 +457,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
           />
 
           <FormField
-            label="Remarks *"
+            label="Remarks"
             value={form.remarks}
             onChangeText={(t) => update({ remarks: t })}
             placeholder="What was this expense for?"

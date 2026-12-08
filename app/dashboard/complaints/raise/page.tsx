@@ -164,7 +164,7 @@ export default function RaiseComplaintPage() {
                       <div className="font-medium">{item.subject}</div>
                       <div className="text-neutral-600">{item.description}</div>
                       {item.resolutionNote ? (
-                        <div className="text-xs text-neutral-500 mt-1">Note: {item.resolutionNote}</div>
+                        <div className="text-xs text-neutral-500 mt-1">Response: {item.resolutionNote}</div>
                       ) : null}
                     </td>
                     <td className="py-2 px-3">{item.schoolName || '—'}</td>

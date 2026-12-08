@@ -18,7 +18,6 @@ export type LeaveTypeValue = (typeof LEAVE_TYPE_ENUM)[number]
  */
 export const LEAVE_TYPE_OPTIONS: { label: string; value: LeaveTypeValue; hint: string }[] = [
   { label: 'Sick Leave', value: 'Sick Leave', hint: 'Paid from monthly leave, then comp-off' },
-  { label: 'Company Paid Leave', value: 'Company Paid Leave', hint: 'Paid from monthly leave, then comp-off' },
   { label: 'Comp Off', value: 'Comp Off', hint: 'Paid from comp-offs earned on holidays worked' },
   { label: 'Unpaid Leave', value: 'Unpaid Leave', hint: 'Loss of pay (salary deducted)' },
 ]

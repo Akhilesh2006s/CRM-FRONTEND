@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { PeriodFilter, type Period, currentMonthPeriod, overlapsPeriod, periodLabel, ymd } from '@/components/PeriodFilter'
+import { PeriodFilter, type Period, currentMonthPeriod, overlapsPeriod, periodLabel, ymd, leaveDaysInPeriod, presentDaysInPeriod } from '@/components/PeriodFilter'
+import { formatLeaveDays } from '@/lib/leaveTypes'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -100,6 +101,16 @@ export default function MyAttendancePage() {
   // Opens on this month; the filter picks another month, one date or a date range.
   const [period, setPeriod] = useState<Period>(() => currentMonthPeriod())
   const shown = useMemo(() => rows.filter((r) => overlapsPeriod(period, r.startTime, r.startTime)), [rows, period])
+  const [leaves, setLeaves] = useState<{ status?: string; startDate?: string; endDate?: string; dayType?: string; allocation?: { date: string; fraction: number }[] }[]>([])
+  const presentDays = useMemo(() => presentDaysInPeriod(rows, period), [rows, period])
+  const leaveSum = useMemo(() => {
+    const sum = (st: string) => leaves.filter((l) => (l.status || 'Pending') === st).reduce((n, l) => n + leaveDaysInPeriod(l, period), 0)
+    return { approved: sum('Approved'), pending: sum('Pending') }
+  }, [leaves, period])
+  useEffect(() => {
+    if (!user?._id) return
+    apiRequest<typeof leaves>(`/leaves?employeeId=${user._id}`).then((l) => setLeaves(Array.isArray(l) ? l : [])).catch(() => setLeaves([]))
+  }, [user?._id])
 
   const load = useCallback(async () => {
     try {
@@ -289,7 +300,19 @@ export default function MyAttendancePage() {
 
       <PeriodFilter value={period} onChange={(p) => { setLoading(true); setPeriod(p) }} />
       <Card className="p-0 overflow-x-auto">
-        {!loading && !error && <p className="px-4 pt-3 text-sm text-neutral-600">{shown.length} {shown.length === 1 ? 'day' : 'days'} · {periodLabel(period)}</p>}
+        {!loading && !error && (
+          <div className="px-4 pt-3">
+            <div className="text-sm font-semibold text-neutral-900">Summary · {periodLabel(period)}</div>
+            <div className="mt-2 grid grid-cols-2 gap-3 max-w-md">
+              <div><div className="text-xs uppercase text-neutral-500">Total present days</div><div className="text-xl font-semibold text-emerald-700">{presentDays}</div></div>
+              <div>
+                <div className="text-xs uppercase text-neutral-500">Leaves</div>
+                <div className="text-xl font-semibold text-amber-700">{formatLeaveDays(leaveSum.approved)}</div>
+                {leaveSum.pending > 0 && <div className="text-xs text-neutral-500">+ {formatLeaveDays(leaveSum.pending)} pending</div>}
+              </div>
+            </div>
+          </div>
+        )}
         {loading && <p className="p-4 text-sm">Loading…</p>}
         {error && <p className="p-4 text-sm text-red-600">{error}</p>}
         {!loading && !error && shown.length === 0 && <p className="p-4 text-sm text-neutral-600">No attendance in this period.</p>}

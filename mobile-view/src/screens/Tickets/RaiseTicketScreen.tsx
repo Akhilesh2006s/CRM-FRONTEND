@@ -120,7 +120,7 @@ export default function RaiseTicketScreen() {
               {item.description ? <Text style={styles.desc}>{item.description}</Text> : null}
               <InfoRow label="School" value={item.schoolName || ''} />
               <InfoRow label="Raised on" value={fmtTicketDate(item.createdAt)} />
-              <InfoRow label="Note" value={item.resolutionNote || ''} />
+              <InfoRow label="Response" value={item.resolutionNote || ''} />
             </Card>
           ))
         )}

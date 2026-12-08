@@ -125,7 +125,6 @@ export default function CreateExpensePage() {
 
   const validate = (): FieldErrors => {
     const errors: FieldErrors = {}
-    if (!form.remarks.trim()) errors.remarks = 'Remarks are required.'
     if (isTravelType && amountLocked && !(Number(form.approxKms) > 0)) errors.approxKms = 'Enter the kilometres travelled.'
     if (needsHotel) {
       if (!form.hotelName.trim()) errors.hotelName = 'Hotel Name is required.'
@@ -393,7 +392,7 @@ export default function CreateExpensePage() {
           </div>
 
           <div>
-            <Label htmlFor="remarks">Remarks *</Label>
+            <Label htmlFor="remarks">Remarks</Label>
             <Textarea
               id="remarks"
               value={form.remarks}
