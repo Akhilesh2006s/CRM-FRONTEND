@@ -7,9 +7,8 @@ import { apiService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { leaveTypeLabel, leaveDayTypeLabel, leaveDayCount, formatLeaveDays } from '../../lib/leaveTypes';
 import LeaveApprovalStatus from '../../components/leaves/LeaveApprovalStatus';
-import LeaveBalanceCard from '../../components/leaves/LeaveBalanceCard';
 import LeavePaymentBreakdown from '../../components/leaves/LeavePaymentBreakdown';
-import PeriodFilter, { type Period, currentMonthPeriod, overlapsPeriod, periodLabel } from '../../components/PeriodFilter';
+import PeriodFilter, { type Period, currentMonthPeriod, overlapsPeriod, periodLabel, leaveYearPeriod, leaveDaysInPeriod, leavePayInPeriod } from '../../components/PeriodFilter';
 import { type Holiday, type LeaveBalance, allocationOf, longDay, shortDay } from '../../lib/leavePolicy';
 
 export default function LeavesApprovedScreen({ navigation }: any) {
@@ -22,10 +21,20 @@ export default function LeavesApprovedScreen({ navigation }: any) {
   const [period, setPeriod] = useState<Period>(() => currentMonthPeriod());
   // Leaves whose dates touch the chosen month / date / range.
   const shown = useMemo(() => leaves.filter((l) => overlapsPeriod(period, l.startDate, l.endDate)), [leaves, period]);
+  // Month (or picked dates): requests, approved / pending days, and how the approved days were paid.
   const totals = useMemo(() => {
-    const sum = (st: string) => shown.filter((l) => (l.status || 'Pending') === st).reduce((n, l) => n + leaveDayCount(l), 0);
-    return { approved: sum('Approved'), pending: sum('Pending'), rejected: sum('Rejected') };
-  }, [shown]);
+    const sum = (st: string) => shown.filter((l) => (l.status || 'Pending') === st).reduce((n, l) => n + leaveDaysInPeriod(l, period), 0);
+    const approved = shown.filter((l) => l.status === 'Approved');
+    const paid = approved.reduce((n, l) => n + leavePayInPeriod(l, period).paid, 0);
+    const lop = approved.reduce((n, l) => n + leavePayInPeriod(l, period).lop, 0);
+    return { approved: sum('Approved'), pending: sum('Pending'), paid, lop };
+  }, [shown, period]);
+  // Leave year (April – March): approved leave days taken.
+  const year = useMemo(() => leaveYearPeriod(), []);
+  const takenThisYear = useMemo(
+    () => leaves.filter((l) => l.status === 'Approved').reduce((n, l) => n + leaveDaysInPeriod(l, year), 0),
+    [leaves, year]
+  );
 
   useEffect(() => {
     loadData();
@@ -78,7 +87,28 @@ export default function LeavesApprovedScreen({ navigation }: any) {
         </TouchableOpacity>
       }
     >
-      <LeaveBalanceCard balance={balance} />
+      <Card>
+        <Text style={styles.totalTitle}>{`Leave year · ${periodLabel(year)}`}</Text>
+        <View style={styles.totalRow}>
+          <View style={styles.totalCell}>
+            <Text style={styles.totalLabel}>Balance leaves</Text>
+            <Text style={[styles.bigValue]}>{balance ? balance.monthlyPaidLeave.remaining : '—'}</Text>
+          </View>
+          <View style={styles.totalCell}>
+            <Text style={styles.totalLabel}>Comp-Offs available</Text>
+            <Text style={[styles.bigValue, styles.green]}>{balance ? balance.compOff.available : '—'}</Text>
+          </View>
+          <View style={styles.totalCell}>
+            <Text style={styles.totalLabel}>Leaves taken</Text>
+            <Text style={[styles.bigValue, styles.amber]}>{formatLeaveDays(takenThisYear)}</Text>
+          </View>
+        </View>
+        {balance ? (
+          <Text style={styles.muted}>
+            {`${balance.compOff.earned} Comp-Offs earned, ${balance.compOff.used} used${balance.compOff.resetsOn ? ` · reset on ${longDay(balance.compOff.resetsOn)}` : ''}`}
+          </Text>
+        ) : null}
+      </Card>
       <PeriodFilter value={period} onChange={setPeriod} />
       <Card>
         <Text style={styles.totalTitle}>{`Leave count · ${periodLabel(period)}`}</Text>
@@ -86,7 +116,11 @@ export default function LeavesApprovedScreen({ navigation }: any) {
           <View style={styles.totalCell}><Text style={styles.totalLabel}>Requests</Text><Text style={styles.totalValue}>{shown.length}</Text></View>
           <View style={styles.totalCell}><Text style={styles.totalLabel}>Approved</Text><Text style={[styles.totalValue, styles.green]}>{formatLeaveDays(totals.approved)}</Text></View>
           <View style={styles.totalCell}><Text style={styles.totalLabel}>Pending</Text><Text style={[styles.totalValue, styles.amber]}>{formatLeaveDays(totals.pending)}</Text></View>
-          <View style={styles.totalCell}><Text style={styles.totalLabel}>Rejected</Text><Text style={[styles.totalValue, styles.red]}>{formatLeaveDays(totals.rejected)}</Text></View>
+        </View>
+        <View style={[styles.totalRow, styles.secondRow]}>
+          <View style={styles.totalCell}><Text style={styles.totalLabel}>Paid leave</Text><Text style={[styles.totalValue, styles.green]}>{formatLeaveDays(totals.paid)}</Text></View>
+          <View style={styles.totalCell}><Text style={styles.totalLabel}>Loss of pay</Text><Text style={[styles.totalValue, totals.lop > 0 ? styles.red : null]}>{formatLeaveDays(totals.lop)}</Text></View>
+          <View style={styles.totalCell} />
         </View>
       </Card>
       {shown.length === 0 ? (
@@ -150,6 +184,8 @@ const styles = StyleSheet.create({
   muted: { color: '#6B7280', fontSize: 13 },
   listRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 6, gap: 8 },
   listText: { color: '#111827', fontSize: 14, flexShrink: 1 },
+  bigValue: { fontSize: 20, fontWeight: '700', color: colors.primaryDark, marginTop: 2 },
+  secondRow: { marginTop: 10 },
   totalTitle: { fontSize: 13, fontWeight: '700', color: '#111827', marginBottom: 8 },
   totalRow: { flexDirection: 'row', gap: 6 },
   totalCell: { flex: 1 },

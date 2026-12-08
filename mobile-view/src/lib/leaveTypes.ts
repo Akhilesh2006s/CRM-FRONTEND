@@ -4,7 +4,6 @@
  */
 export const LEAVE_TYPE_OPTIONS = [
   { label: 'Sick Leave', value: 'Sick Leave' },
-  { label: 'Company Paid Leave', value: 'Company Paid Leave' },
   { label: 'Comp Off', value: 'Comp Off' },
   { label: 'Unpaid Leave', value: 'Unpaid Leave' },
 ] as const;

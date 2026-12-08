@@ -182,7 +182,7 @@ export default function ViewTicketsScreen({ route }: any) {
               label="Assigned to"
               value={item.assignedTo && typeof item.assignedTo === 'object' ? `${item.assignedTo.name || ''}${item.assignedTo.role ? ` (${item.assignedTo.role})` : ''}` : ''}
             />
-            <InfoRow label="Remark" value={item.resolutionNote || ''} />
+            <InfoRow label="Response" value={item.resolutionNote || ''} />
             {item.status === 'Open' ? (
               <ActionRow>
                 {isReviewer ? (

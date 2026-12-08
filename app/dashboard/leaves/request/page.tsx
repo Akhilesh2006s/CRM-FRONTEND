@@ -40,6 +40,12 @@ export default function LeaveRequestPage() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [balance, setBalance] = useState<LeaveBalance | null>(null)
+  // Comp Off is offered only when the employee has comp-offs available.
+  const compOffAvailable = Number(balance?.compOff?.available) || 0
+  const leaveTypeOptions = LEAVE_TYPE_OPTIONS.filter((o) => o.value !== 'Comp Off' || compOffAvailable > 0)
+  useEffect(() => {
+    if (balance && compOffAvailable <= 0 && form.leaveType === 'Comp Off') setForm((f) => ({ ...f, leaveType: 'Sick Leave' }))
+  }, [balance, compOffAvailable, form.leaveType])
   const [preview, setPreview] = useState<LeaveAllocation | null>(null)
 
   useEffect(() => {
@@ -149,7 +155,7 @@ export default function LeaveRequestPage() {
                 <SelectValue placeholder="Select leave type" />
               </SelectTrigger>
               <SelectContent>
-                {LEAVE_TYPE_OPTIONS.map((opt) => (
+                {leaveTypeOptions.map((opt) => (
                   <SelectItem key={opt.value} value={opt.value}>
                     {opt.label}
                   </SelectItem>

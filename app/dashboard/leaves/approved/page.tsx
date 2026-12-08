@@ -4,11 +4,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { apiRequest } from '@/lib/api'
 import { Card } from '@/components/ui/card'
 import { usePermissions } from '@/components/permissions/PermissionsProvider'
-import { leaveTypeLabel, leaveDayCount, formatLeaveDays } from '@/lib/leaveTypes'
-import { PeriodFilter, type Period, currentMonthPeriod, overlapsPeriod, periodLabel } from '@/components/PeriodFilter'
+import { leaveTypeLabel, formatLeaveDays } from '@/lib/leaveTypes'
+import { PeriodFilter, type Period, currentMonthPeriod, overlapsPeriod, periodLabel, leaveYearPeriod, leaveDaysInPeriod, leavePayInPeriod } from '@/components/PeriodFilter'
 import { LeaveDayTypeBadge } from '@/components/leaves/LeaveDayTypeBadge'
 import { LeaveApprovalStatus, type LeaveApprovalFields } from '@/components/leaves/LeaveApprovalStatus'
-import { LeaveBalanceCard } from '@/components/leaves/LeaveBalanceCard'
 import { LeavePaymentBreakdown } from '@/components/leaves/LeavePaymentBreakdown'
 import { type Holiday, type LeaveAllocation, type LeaveBalance, longDay, shortDay } from '@/lib/leavePolicy'
 
@@ -51,10 +50,20 @@ export default function EmployeeApprovedLeavesPage() {
   const [period, setPeriod] = useState<Period>(() => currentMonthPeriod())
   // Leaves whose dates touch the chosen month / date / range.
   const shown = useMemo(() => items.filter((l) => overlapsPeriod(period, l.startDate, l.endDate)), [items, period])
+  // Month (or picked dates): requests, approved / pending days, and how the approved days were paid.
   const totals = useMemo(() => {
-    const sum = (st: string) => shown.filter((l) => (l.status || 'Pending') === st).reduce((n, l) => n + leaveDayCount(l), 0)
-    return { approved: sum('Approved'), pending: sum('Pending'), rejected: sum('Rejected') }
-  }, [shown])
+    const sum = (st: string) => shown.filter((l) => (l.status || 'Pending') === st).reduce((n, l) => n + leaveDaysInPeriod(l, period), 0)
+    const approved = shown.filter((l) => l.status === 'Approved')
+    const paid = approved.reduce((n, l) => n + leavePayInPeriod(l, period).paid, 0)
+    const lop = approved.reduce((n, l) => n + leavePayInPeriod(l, period).lop, 0)
+    return { approved: sum('Approved'), pending: sum('Pending'), paid, lop }
+  }, [shown, period])
+  // Leave year (April – March): approved leave days taken.
+  const year = useMemo(() => leaveYearPeriod(), [])
+  const takenThisYear = useMemo(
+    () => items.filter((l) => l.status === 'Approved').reduce((n, l) => n + leaveDaysInPeriod(l, year), 0),
+    [items, year]
+  )
 
   const load = async () => {
     if (!user?._id) {
@@ -89,15 +98,28 @@ export default function EmployeeApprovedLeavesPage() {
           A leave is approved only after both of your approvers approve it. Each approver&apos;s decision is shown below.
         </p>
       </div>
-      <LeaveBalanceCard balance={balance} />
+      <Card className="p-4">
+        <div className="text-sm font-semibold text-neutral-900 mb-2">Leave year · {periodLabel(year)}</div>
+        <div className="grid grid-cols-3 gap-3 text-sm">
+          <div><div className="text-xs uppercase text-neutral-500">Balance leaves</div><div className="text-2xl font-semibold">{balance ? balance.monthlyPaidLeave.remaining : '—'}</div></div>
+          <div><div className="text-xs uppercase text-neutral-500">Comp-Offs available</div><div className="text-2xl font-semibold text-emerald-700">{balance ? balance.compOff.available : '—'}</div></div>
+          <div><div className="text-xs uppercase text-neutral-500">Leaves taken</div><div className="text-2xl font-semibold text-amber-700">{formatLeaveDays(takenThisYear)}</div></div>
+        </div>
+        {balance && (
+          <div className="text-xs text-neutral-500 mt-2">
+            {balance.compOff.earned} Comp-Offs earned, {balance.compOff.used} used{balance.compOff.resetsOn ? ` · reset on ${longDay(balance.compOff.resetsOn)}` : ''}
+          </div>
+        )}
+      </Card>
       <PeriodFilter value={period} onChange={setPeriod} />
       <Card className="p-4">
         <div className="text-sm font-semibold text-neutral-900 mb-2">Leave count · {periodLabel(period)}</div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-sm">
           <div><div className="text-xs uppercase text-neutral-500">Requests</div><div className="text-lg font-semibold">{shown.length}</div></div>
           <div><div className="text-xs uppercase text-neutral-500">Approved</div><div className="text-lg font-semibold text-emerald-700">{formatLeaveDays(totals.approved)}</div></div>
           <div><div className="text-xs uppercase text-neutral-500">Pending</div><div className="text-lg font-semibold text-amber-700">{formatLeaveDays(totals.pending)}</div></div>
-          <div><div className="text-xs uppercase text-neutral-500">Rejected</div><div className="text-lg font-semibold text-red-700">{formatLeaveDays(totals.rejected)}</div></div>
+          <div><div className="text-xs uppercase text-neutral-500">Paid leave</div><div className="text-lg font-semibold text-emerald-700">{formatLeaveDays(totals.paid)}</div></div>
+          <div><div className="text-xs uppercase text-neutral-500">Loss of pay</div><div className={`text-lg font-semibold ${totals.lop > 0 ? 'text-red-700' : ''}`}>{formatLeaveDays(totals.lop)}</div></div>
         </div>
       </Card>
       <Card className="p-0 overflow-x-auto">
