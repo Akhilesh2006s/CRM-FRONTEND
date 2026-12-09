@@ -28,8 +28,7 @@ const getDevHostFromExpo = (): string | null => {
 /** Local backend only when `EXPO_PUBLIC_USE_PRODUCTION=false` in `.env` */
 export function useLocalBackend(): boolean {
   return (
-    typeof process !== 'undefined' &&
-    process.env?.EXPO_PUBLIC_USE_PRODUCTION === 'false'
+    process.env.EXPO_PUBLIC_USE_PRODUCTION === 'false'
   );
 }
 
@@ -54,8 +53,17 @@ export const getApiUrl = (): string => {
     return LOCAL_API_URL;
   }
 
-  const envUrl =
-    typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL;
+  // `process.env.EXPO_PUBLIC_API_URL` must be written exactly like this: the bundler only fills in that
+  // form (with `process.env?.` it stays a runtime lookup, which is empty in an APK, so a staging build
+  // talked to the live server). app.config.js `extra.apiUrl` (same value, set at build time) backs it up.
+  let extraUrl: string | undefined;
+  try {
+    const Constants = require('expo-constants').default;
+    extraUrl = Constants?.expoConfig?.extra?.apiUrl;
+  } catch {
+    extraUrl = undefined;
+  }
+  const envUrl = process.env.EXPO_PUBLIC_API_URL || extraUrl;
   if (envUrl) {
     const url = String(envUrl).trim().replace(/\/$/, '');
     return url.includes('/api') ? url : `${url}/api`;
