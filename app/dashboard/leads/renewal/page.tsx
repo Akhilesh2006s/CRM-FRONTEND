@@ -30,6 +30,7 @@ import { ArrowLeft, MapPin, Edit, History, X, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { DueRenewalsCard, type DueRenewalRow } from '@/components/clients/DueRenewalsCard'
+import { RenewalSchoolsCard } from '@/components/clients/RenewalSchoolsCard'
 import { ContractEditor } from '@/components/clients/ContractEditor'
 
 type DcOrderSearchRow = {
@@ -752,6 +753,25 @@ export default function RenewalLeadsPage() {
         refreshKey={dueRefreshKey}
         onStartRenewal={(row: DueRenewalRow) => {
           selectSchool({ ...row, products: [] })
+          document.getElementById('create-renewal-lead')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }}
+      />
+
+      <RenewalSchoolsCard
+        refreshKey={dueRefreshKey}
+        onRenew={(row) => {
+          // Opens the renewal lead page for this school, from the deal its products were bought on.
+          selectSchool({
+            _id: row.renewalOrderId || row._id,
+            school_name: row.school_name,
+            school_code: row.school_code,
+            contact_person: row.contact_person,
+            contact_mobile: row.contact_mobile,
+            zone: row.zone,
+            area: row.area,
+            city: row.city,
+            products: [],
+          } as DcOrderSearchRow)
           document.getElementById('create-renewal-lead')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         }}
       />

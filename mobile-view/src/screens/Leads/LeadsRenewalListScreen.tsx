@@ -19,6 +19,7 @@ import { WebInput, WebButton, WebSelect, WebLabel } from '../../ui/WebPrimitives
 import { Card, CardTitle, Badge, InfoRow, ActionRow, EmptyState, SectionTitle, toneFor, type Tone } from '../../ui/Kit';
 import { navigateRoot } from '../../navigation/navigationRef';
 import { DueRenewalsCard, type DueRenewalRow } from '../../components/clients/DueRenewalsCard';
+import { RenewalSchoolsCard } from '../../components/clients/RenewalSchoolsCard';
 
 import { captureSubmitGps } from '../../services/location';
 import { ContractEditor } from '../../components/clients/ContractEditor';
@@ -596,6 +597,24 @@ ${warning}` : 'Renewal lead created');
         refreshKey={dueRefreshKey}
         onStartRenewal={(row: DueRenewalRow) => {
           void selectSchool({ ...row, products: [] });
+        }}
+      />
+
+      <RenewalSchoolsCard
+        refreshKey={dueRefreshKey}
+        onRenew={(row) => {
+          // Opens the renewal lead form for this school, from the deal its products were bought on.
+          void selectSchool({
+            _id: row.renewalOrderId || row._id,
+            school_name: row.school_name,
+            school_code: row.school_code,
+            contact_person: row.contact_person,
+            contact_mobile: row.contact_mobile,
+            zone: row.zone,
+            area: row.area,
+            city: row.city,
+            products: [],
+          } as DcOrderRow);
         }}
       />
 

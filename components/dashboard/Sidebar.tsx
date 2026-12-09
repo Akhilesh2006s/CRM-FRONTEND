@@ -888,6 +888,19 @@ function applyVendorSectionNav(nav: NavItem[]): NavItem[] {
   return withoutVendorSection
 }
 
+/** BDE: My Schools is its own tab below Leads, one list per school status (same as the app). */
+const MY_SCHOOLS_GROUP: NavItem = {
+  label: 'My Schools',
+  icon: Building2,
+  children: [
+    { label: 'Leads', href: '/dashboard/leads/my-schools?tag=Lead', icon: TrendingUp },
+    { label: 'PO Dropped', href: '/dashboard/leads/my-schools?tag=PO%20Dropped', icon: FileText },
+    { label: 'DC Dropped', href: '/dashboard/leads/my-schools?tag=DC%20Dropped', icon: Truck },
+    { label: 'Clients for Renewal', href: '/dashboard/leads/my-schools?tag=Client%20for%20Renewal', icon: RefreshCw },
+    { label: 'Renewed', href: '/dashboard/leads/my-schools?tag=Renewed', icon: CheckCircle2 },
+  ],
+}
+
 /** Executive: preferred sidebar order; Settings, then Sign out. */
 function applyExecutiveSidebarOrder(nav: NavItem[]): NavItem[] {
   const preferred = [
@@ -895,6 +908,7 @@ function applyExecutiveSidebarOrder(nav: NavItem[]): NavItem[] {
     'DC',
     'Clients',
     'Leads',
+    'My Schools',
     'Leave Management',
     'Stock Returns',
     'Payments',
@@ -952,11 +966,11 @@ function applyExecutiveSidebarOrder(nav: NavItem[]): NavItem[] {
     children: [
         { label: 'Add Lead', href: '/dashboard/leads/add', icon: PlusCircle },
         { label: 'Followup Leads', href: '/dashboard/leads/followup', icon: Phone },
-        { label: 'My Schools', href: '/dashboard/leads/my-schools', icon: Building2 },
         { label: 'School Visits', href: '/dashboard/visits', icon: MapPin },
         { label: 'Demo Videos', href: '/dashboard/collateral', icon: FileText },
     ],
   })
+  byLabel.set('My Schools', MY_SCHOOLS_GROUP)
   // Samples are requested inside Emp DC; no separate Request Samples menu.
   byLabel.delete('Samples')
 
@@ -1171,11 +1185,11 @@ export function Sidebar() {
         children: [
             { label: 'Add Lead', href: '/dashboard/leads/add', icon: PlusCircle },
             { label: 'Followup Leads', href: '/dashboard/leads/followup', icon: Phone },
-            { label: 'My Schools', href: '/dashboard/leads/my-schools', icon: Building2 },
             { label: 'School Visits', href: '/dashboard/visits', icon: MapPin },
             { label: 'Demo Videos', href: '/dashboard/collateral', icon: FileText },
         ],
       },
+      MY_SCHOOLS_GROUP,
       {
         label: 'Leave Management',
         icon: CalendarCheck2,

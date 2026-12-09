@@ -158,8 +158,18 @@ function roleNavSections(user: CrmUser | null | undefined): NavSection[] {
         items: [
           { label: 'Add Lead', screen: 'LeadAdd' },
           { label: 'Followup Leads', screen: 'LeadFollowup' },
-          { label: 'My Schools', screen: 'MySchools' },
           { label: 'School Visits', screen: 'SchoolVisits' },
+        ],
+      },
+      {
+        // Own tab below Leads: one list per school status (same as the web sidebar).
+        title: 'My Schools',
+        items: [
+          { label: 'Leads', screen: 'MySchools', params: { tag: 'Lead' } },
+          { label: 'PO Dropped', screen: 'MySchools', params: { tag: 'PO Dropped' } },
+          { label: 'DC Dropped', screen: 'MySchools', params: { tag: 'DC Dropped' } },
+          { label: 'Clients for Renewal', screen: 'MySchools', params: { tag: 'Client for Renewal' } },
+          { label: 'Renewed', screen: 'MySchools', params: { tag: 'Renewed' } },
         ],
       },
       {

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { colors } from '../../theme/colors';
@@ -12,7 +12,7 @@ import SchoolLocation, { primeSchoolLocations, type SchoolPoint } from '../../co
 import { ymdToDmy } from '../../utils/dateFormat';
 
 /** Same tags as the server (backend utils/schoolStatus.js). */
-const TAGS = ['Lead', 'PO Dropped', 'DC Dropped', 'Client for Renewal', 'Renewed'] as const;
+const TAGS = ['Lead', 'PO Dropped', 'DC Dropped', 'Client for Renewal', 'Ever Client', 'Renewed'] as const;
 type Tag = (typeof TAGS)[number];
 
 const TAG_TONE: Record<Tag, Tone> = {
@@ -20,6 +20,7 @@ const TAG_TONE: Record<Tag, Tone> = {
   'PO Dropped': 'warning',
   'DC Dropped': 'success',
   'Client for Renewal': 'error',
+  'Ever Client': 'neutral',
   Renewed: 'success',
 };
 
@@ -45,11 +46,26 @@ const day = (v?: string) => (v ? ymdToDmy(String(v).slice(0, 10)) : '');
  * My Schools: every school assigned to the BDE in one list — leads and clients — each tagged
  * Lead, PO Dropped, DC Dropped, Client for Renewal or Renewed (from its deals, DCs and academic year).
  */
-export default function MySchoolsScreen() {
+/** Menu label of each list (My Schools tab in the menu). */
+const LIST_TITLE: Record<Tag, string> = {
+  Lead: 'Leads',
+  'PO Dropped': 'PO Dropped',
+  'DC Dropped': 'DC Dropped',
+  'Client for Renewal': 'Clients for Renewal',
+  'Ever Client': 'Ever Clients (Droppers)',
+  Renewed: 'Renewed',
+};
+
+export default function MySchoolsScreen({ route }: any) {
+  // { tag } from the My Schools menu opens that list.
+  const tagParam = route?.params?.tag as Tag | undefined;
   const [schools, setSchools] = useState<School[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [filter, setFilter] = useState<'All' | Tag>('All');
+  const [filter, setFilter] = useState<'All' | Tag>(tagParam && TAGS.includes(tagParam) ? tagParam : 'All');
+  useEffect(() => {
+    setFilter(tagParam && TAGS.includes(tagParam) ? tagParam : 'All');
+  }, [tagParam]);
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -91,7 +107,7 @@ export default function MySchoolsScreen() {
 
   return (
     <ScreenShell
-      title="My Schools"
+      title={filter === 'All' ? 'My Schools' : LIST_TITLE[filter]}
       subtitle="All your schools: leads and clients. Tap a school for its details."
       loading={loading && !refreshing}
       refreshing={refreshing}

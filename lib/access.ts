@@ -491,5 +491,6 @@ export function canAccessHref(
   href: string | undefined
 ): boolean {
   if (!href || href === '/auth/login') return true
-  return canAccessPath(user, href)
+  // Menu links may carry a query (?view=, ?tag=): access is decided by the path.
+  return canAccessPath(user, href.split('?')[0])
 }

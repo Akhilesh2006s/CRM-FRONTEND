@@ -1,13 +1,14 @@
 'use client'
 
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, Suspense, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { apiRequest } from '@/lib/api'
 import SchoolOverview from '@/components/SchoolOverviewPanel'
 
 /** Same tags as the server (backend utils/schoolStatus.js) and the app. */
-const TAGS = ['Lead', 'PO Dropped', 'DC Dropped', 'Client for Renewal', 'Renewed'] as const
+const TAGS = ['Lead', 'PO Dropped', 'DC Dropped', 'Client for Renewal', 'Ever Client', 'Renewed'] as const
 type Tag = (typeof TAGS)[number]
 
 const TAG_CLASS: Record<Tag, string> = {
@@ -15,6 +16,7 @@ const TAG_CLASS: Record<Tag, string> = {
   'PO Dropped': 'bg-amber-100 text-amber-800',
   'DC Dropped': 'bg-green-100 text-green-800',
   'Client for Renewal': 'bg-red-100 text-red-800',
+  'Ever Client': 'bg-neutral-200 text-neutral-800',
   Renewed: 'bg-emerald-100 text-emerald-800',
 }
 
@@ -34,7 +36,30 @@ type School = {
 
 /** My Schools (same as the app): every school, leads and clients, with its status; click a school for all its details. */
 export default function MySchoolsPage() {
-  const [filter, setFilter] = useState<'All' | Tag>('All')
+  return (
+    <Suspense fallback={null}>
+      <MySchoolsInner />
+    </Suspense>
+  )
+}
+
+/** Menu label of each list (My Schools tab in the sidebar). */
+const LIST_TITLE: Record<Tag, string> = {
+  Lead: 'Leads',
+  'PO Dropped': 'PO Dropped',
+  'DC Dropped': 'DC Dropped',
+  'Client for Renewal': 'Clients for Renewal',
+  'Ever Client': 'Ever Clients (Droppers)',
+  Renewed: 'Renewed',
+}
+
+function MySchoolsInner() {
+  // ?tag= from the My Schools menu opens that list.
+  const tagParam = useSearchParams().get('tag') as Tag | null
+  const [filter, setFilter] = useState<'All' | Tag>(tagParam && TAGS.includes(tagParam) ? tagParam : 'All')
+  useEffect(() => {
+    setFilter(tagParam && TAGS.includes(tagParam) ? tagParam : 'All')
+  }, [tagParam])
   const [schools, setSchools] = useState<School[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -63,7 +88,7 @@ export default function MySchoolsPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl md:text-3xl font-semibold text-neutral-900">My Schools</h1>
+        <h1 className="text-2xl md:text-3xl font-semibold text-neutral-900">{filter === 'All' ? 'My Schools' : `My Schools · ${LIST_TITLE[filter]}`}</h1>
         <p className="text-sm text-neutral-600 mt-1">All your schools: leads and clients. Click a school for its details.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
