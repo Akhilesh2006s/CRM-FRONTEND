@@ -10,8 +10,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { apiRequest } from '@/lib/api'
 import { toast } from 'sonner'
+import { frozenTravelLines, type FrozenTravel } from '@/mobile-view/src/lib/payableTravel'
 
 type Expense = {
+  payableTravel?: FrozenTravel
+  status?: string
   _id: string
   title: string
   amount: number
@@ -117,9 +120,9 @@ export default function EditExpensePage() {
     setSubmitting(true)
 
     try {
-      await apiRequest(`/expenses/${expenseId}`, {
+      await apiRequest(`/expenses/${expenseId}${expense?.payableTravel && expense.status === 'Needs Correction' ? '/resubmit' : ''}`, {
         method: 'PUT',
-        body: JSON.stringify({
+        body: JSON.stringify(expense?.payableTravel ? { title: form.title, description: form.description } : {
           title: form.title,
           amount: parseFloat(form.amount),
           category: form.category,
@@ -147,6 +150,20 @@ export default function EditExpensePage() {
       </div>
     )
   }
+
+  if (expense?.payableTravel) return (
+    <Card className="p-6">
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <h1 className="text-xl font-semibold">Payable travel claim</h1>
+        {frozenTravelLines(expense.payableTravel).map((line, i) => <p key={i}>{line}</p>)}
+        <Label htmlFor="travelTitle">Title</Label>
+        <Input id="travelTitle" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
+        <Label htmlFor="travelNotes">Notes</Label>
+        <Textarea id="travelNotes" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+        <Button disabled={submitting} type="submit">{expense.status === 'Needs Correction' ? 'Resubmit claim' : 'Save notes'}</Button>
+      </form>
+    </Card>
+  )
 
   return (
     <div className="space-y-6">

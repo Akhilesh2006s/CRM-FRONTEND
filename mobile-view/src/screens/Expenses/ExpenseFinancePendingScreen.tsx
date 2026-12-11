@@ -5,12 +5,14 @@ import { typography } from '../../theme/typography';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
 import { Card, CardTitle, InfoRow, EmptyState } from '../../ui/Kit';
 import { WebInput, WebButton, WebSelect, DataTable, WebLabel } from '../../ui/WebPrimitives';
+import { frozenTravelLines, type FrozenTravel } from '../../lib/payableTravel';
 import { apiService } from '../../services/api';
 import { type ApprovalExpense, type ExpensePerson, firstLevelApprovedBy } from '../../lib/expenseApproval';
 import ExpenseDateFilterBar from '../../components/expenses/ExpenseDateFilterBar';
 import { EMPTY_EXPENSE_FILTER, expenseYears, filterExpenses } from '../../lib/expenseDateFilter';
 
 type Expense = ApprovalExpense & {
+  payableTravel?: FrozenTravel;
   _id: string;
   title: string;
   amount: number;
@@ -169,6 +171,7 @@ export default function ExpenseFinancePendingScreen({ navigation }: any) {
             ) : null}
             <InfoRow label="Finance" value={expense.approvedBy?.name || '-'} />
             <InfoRow label="Finance remarks" value={expense.financeRemarks} />
+            {expense.payableTravel && frozenTravelLines(expense.payableTravel).map((line, i) => <Text key={i}>{line}</Text>)}
           </Card>
         ))
       )}

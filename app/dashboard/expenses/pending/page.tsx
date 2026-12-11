@@ -1,4 +1,5 @@
 'use client'
+import { frozenTravelLines, type FrozenTravel } from '@/mobile-view/src/lib/payableTravel'
 
 import { useEffect, useState, type ReactNode } from 'react'
 import { Card } from '@/components/ui/card'
@@ -58,6 +59,7 @@ type Expense = ApprovalExpense & {
   travelTo?: string
   approxKms?: number
   tripId?: string
+  payableTravel?: FrozenTravel
   gpsDistance?: number
   pendingMonth?: string
 }
@@ -439,6 +441,7 @@ function ExpenseDetailsDialog({
                     <DetailRow label="To" value={expense.travelTo} />
                     <DetailRow label="Claimed Distance" value={expense.approxKms ? `${expense.approxKms} km${expense.tripId ? ' (GPS-tracked trip)' : ''}` : undefined} />
                     <DetailRow label="GPS Distance" value={expense.gpsDistance ? `${expense.gpsDistance} km` : undefined} />
+                    {expense.payableTravel && frozenTravelLines(expense.payableTravel).map((line, i) => <p key={i} className="text-sm">{line}</p>)}
                   </div>
                 </section>
               )}

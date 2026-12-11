@@ -1,7 +1,7 @@
 'use client'
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { getCurrentUser } from '@/lib/auth'
+import { readSessionUser, refreshSessionPermissions } from '@/lib/auth'
 import {
   AuthUserWithPermissions,
   hasPermission as checkPermission,
@@ -9,9 +9,7 @@ import {
   isSuperAdmin as checkSuperAdmin,
   isRbacActive,
   hasNoModuleAccess,
-  readAuthUser,
 } from '@/lib/permissions'
-import { apiRequest } from '@/lib/api'
 
 type PermissionsContextValue = {
   user: AuthUserWithPermissions | null
@@ -27,55 +25,34 @@ type PermissionsContextValue = {
 
 const PermissionsContext = createContext<PermissionsContextValue | null>(null)
 
-function readInitialUser(): AuthUserWithPermissions | null {
-  return readAuthUser() || getCurrentUser()
-}
-
 export function PermissionsProvider({ children }: { children: React.ReactNode }) {
   // Never read localStorage in useState initializer — SSR and first client paint must match.
   const [user, setUser] = useState<AuthUserWithPermissions | null>(null)
   const [permissionsReady, setPermissionsReady] = useState(false)
-  const fetchStarted = useRef(false)
-
-  const loadUser = useCallback(() => {
-    setUser(readInitialUser())
-  }, [])
+  const request = useRef<AbortController | null>(null)
 
   const refreshPermissions = useCallback(async () => {
-    const token =
-      typeof window !== 'undefined' ? localStorage.getItem('authToken') : null
+    request.current?.abort()
+    const token = localStorage.getItem('authToken')
     if (!token) {
-      loadUser()
+      setUser(null)
       setPermissionsReady(true)
       return
     }
-    try {
-      const me = await apiRequest<AuthUserWithPermissions & { permissions?: string[] }>(
-        '/auth/me'
-      )
-      const existing = readAuthUser()
-      const merged: AuthUserWithPermissions = {
-        ...(existing || {}),
-        ...me,
-        token: existing?.token || me.token || token,
-      } as AuthUserWithPermissions
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('authUser', JSON.stringify(merged))
-      }
-      setUser(merged)
-    } catch {
-      loadUser()
-    } finally {
-      setPermissionsReady(true)
-    }
-  }, [loadUser])
+
+    const controller = new AbortController()
+    request.current = controller
+    const refreshed = await refreshSessionPermissions(token, controller.signal)
+    if (refreshed === undefined || controller.signal.aborted || localStorage.getItem('authToken') !== token) return
+    setUser(refreshed)
+    setPermissionsReady(true)
+  }, [])
 
   useEffect(() => {
-    if (fetchStarted.current) return
-    fetchStarted.current = true
-    loadUser()
+    setUser(readSessionUser(localStorage.getItem('authToken')))
     refreshPermissions().catch(() => setPermissionsReady(true))
-  }, [loadUser, refreshPermissions])
+    return () => request.current?.abort()
+  }, [refreshPermissions])
 
   const value = useMemo<PermissionsContextValue>(() => {
     const permissions = user?.permissions || []

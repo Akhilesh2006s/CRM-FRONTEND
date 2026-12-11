@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { apiRequest } from '@/lib/api'
 import { sanitizePhoneInput, validatePhoneDigits } from '@/lib/phone'
 import { toast } from 'sonner'
+import { TemporaryPasswordDialog } from '@/components/auth/TemporaryPasswordDialog'
 
 export default function CreateExecutiveManagerPage() {
   const router = useRouter()
@@ -21,6 +22,7 @@ export default function CreateExecutiveManagerPage() {
     department: '',
   })
   const [submitting, setSubmitting] = useState(false)
+  const [issuedPassword, setIssuedPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   const onChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -41,17 +43,20 @@ export default function CreateExecutiveManagerPage() {
       }
     }
     try {
-      await apiRequest('/executive-managers/create', {
+      const created = await apiRequest<{ temporaryPassword?: string }>('/executive-managers/create', {
         method: 'POST',
         body: JSON.stringify({
           name: form.name.trim(),
           email: form.email.trim(),
-          password: form.password || undefined,
           phone: form.phone.trim() || undefined,
           department: form.department.trim() || undefined,
         }),
       })
       toast.success('Zonal Manager created successfully')
+      if (created?.temporaryPassword) {
+        setIssuedPassword(created.temporaryPassword)
+        return
+      }
       router.push('/dashboard/executive-managers')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to create Zonal Manager'
@@ -105,18 +110,7 @@ export default function CreateExecutiveManagerPage() {
               placeholder="email@company.com"
             />
           </div>
-          <div>
-            <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              value={form.password}
-              onChange={onChange}
-              className="bg-white"
-              placeholder="Leave blank for default (Password123)"
-            />
-          </div>
+          <p className="text-sm text-neutral-600">A temporary password is created on the server and shown once after saving.</p>
           <div>
             <Label htmlFor="phone">Phone</Label>
             <Input
@@ -151,6 +145,14 @@ export default function CreateExecutiveManagerPage() {
           </div>
         </form>
       </Card>
+      <TemporaryPasswordDialog
+        password={issuedPassword}
+        title="Temporary password"
+        onClose={() => {
+          setIssuedPassword('')
+          router.push('/dashboard/executive-managers')
+        }}
+      />
     </div>
   )
 }

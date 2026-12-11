@@ -1,4 +1,5 @@
 'use client'
+import { payableDayLines, reimbursementState, type PayableDay } from '@/mobile-view/src/lib/payableTravel'
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
@@ -60,25 +61,34 @@ export default function CreateExpensePage() {
 
   // GPS km recorded between Start Day and End Day on the expense date (read-only, from the server).
   const [gps, setGps] = useState<{ gpsKm: number; window?: string; signOutAt?: string | null; roadKm?: { bike: number | null; car: number | null } | null } | null>(null)
+  const [routeResult, setRouteResult] = useState<{ date: string; revision: number; route: PayableDay } | null>(null)
+  const [routeRevision, refreshRoute] = useState(0)
+  const payableDay = routeResult?.date === form.date && routeResult.revision === routeRevision ? routeResult.route : null
   useEffect(() => {
     if (!form.date) return
     let live = true
     setGps(null)
+    setRouteResult(null)
+    apiRequest<PayableDay>(`/field-day/payable-route?date=${encodeURIComponent(form.date)}`)
+      .then((route) => { if (live) setRouteResult({ date: form.date, revision: routeRevision, route }) })
+      .catch(() => {})
     apiRequest<{ gpsKm: number; window?: string; signOutAt?: string | null; roadKm?: { bike: number | null; car: number | null } | null }>(`/expenses/gps-km?date=${encodeURIComponent(form.date)}`)
       .then((d) => live && setGps(d || { gpsKm: 0 }))
       .catch(() => live && setGps({ gpsKm: 0 }))
     return () => {
       live = false
     }
-  }, [form.date])
+  }, [form.date, routeRevision])
 
   // Bike / Car: Google Maps shortest road km of the day's legs (start point -> schools) when the server has it.
   const roadMode = form.transportType === 'Bike' ? 'bike' : form.transportType === 'Car' ? 'car' : null
   const roadKm = roadMode ? gps?.roadKm?.[roadMode] : null
   const shownKm = roadKm != null ? roadKm : Number(gps?.gpsKm || 0)
   const amountLocked = isTravelAmountLocked(form.type, form.transportType)
+  const reimbursement = reimbursementState(payableDay, form.transportType);
+  const serverTravel = amountLocked && reimbursement.locked;
   const autoAmount = amountLocked ? calcTravelAmount(form.transportType, Number(form.approxKms) || 0, rates) : ''
-  const amountValue = amountLocked ? autoAmount : form.amount
+  const amountValue = serverTravel ? String(reimbursement.quote?.amount ?? '') : amountLocked ? autoAmount : form.amount
   // Travel needs a bill / ticket only in the modes the expense policy lists; other types always need a bill.
   const billOptional =
     form.type === 'travel' &&
@@ -125,7 +135,7 @@ export default function CreateExpensePage() {
 
   const validate = (): FieldErrors => {
     const errors: FieldErrors = {}
-    if (isTravelType && amountLocked && !(Number(form.approxKms) > 0)) errors.approxKms = 'Enter the kilometres travelled.'
+    if (isTravelType && amountLocked && !serverTravel && !(Number(form.approxKms) > 0)) errors.approxKms = 'Enter the kilometres travelled.'
     if (needsHotel) {
       if (!form.hotelName.trim()) errors.hotelName = 'Hotel Name is required.'
       if (!form.hotelAddress.trim()) errors.hotelAddress = 'Hotel Address is required.'
@@ -145,11 +155,15 @@ export default function CreateExpensePage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (serverTravel && !reimbursement.ready) {
+      toast.error('No unclaimed verified travel is available, or the workday is still pending.')
+      return
+    }
     if (!form.type || !form.date || !(Number(amountValue) > 0)) {
       toast.error(amountLocked ? 'Enter the kilometres travelled to calculate the amount' : 'Please fill in Type, Date and Amount')
       return
     }
-    if (isTravelType && (!form.transportType || !form.travelFrom.trim() || !form.travelTo.trim())) {
+    if (isTravelType && (!form.transportType || (!serverTravel && (!form.travelFrom.trim() || !form.travelTo.trim())))) {
       toast.error('Please fill in all required travel fields (Travel mode, From, To)')
       return
     }
@@ -166,7 +180,7 @@ export default function CreateExpensePage() {
       const expenseData: Record<string, string | number | undefined> = {
         title: `${form.type.charAt(0).toUpperCase() + form.type.slice(1)} Expense`,
         category: form.type,
-        amount: Number(amountValue),
+        amount: serverTravel ? undefined : Number(amountValue),
         date: isStay ? form.checkInDate || form.date : form.date,
         receiptNumber: form.receiptNumber.trim() || undefined,
         employeeRemarks: form.remarks.trim() || undefined,
@@ -176,7 +190,8 @@ export default function CreateExpensePage() {
         expenseData.transportType = form.transportType
         expenseData.travelFrom = form.travelFrom.trim()
         expenseData.travelTo = form.travelTo.trim()
-        if (form.approxKms) expenseData.approxKms = Number(form.approxKms)
+        if (!serverTravel && form.approxKms) expenseData.approxKms = Number(form.approxKms)
+        if (serverTravel) expenseData.payableLegIds = JSON.stringify(reimbursement.quote?.legIds);
       }
       if (needsHotel) {
         expenseData.hotelName = form.hotelName.trim()
@@ -215,6 +230,7 @@ export default function CreateExpensePage() {
       router.push('/dashboard/expenses/my?view=pending')
     } catch (error: any) {
       toast.error(error?.message || 'Failed to create expense')
+      if (serverTravel) refreshRoute((n) => n + 1)
     } finally {
       setSubmitting(false)
     }
@@ -232,7 +248,7 @@ export default function CreateExpensePage() {
 
       <Card className="p-6 shadow-sm">
         <form onSubmit={handleSubmit} className="space-y-6">
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-blue-200 bg-blue-50 p-4">
+          {!serverTravel && <div className="flex items-center justify-between gap-4 rounded-lg border border-blue-200 bg-blue-50 p-4">
             <div>
               <div className="text-sm font-semibold text-neutral-900">
                 {roadKm != null ? `Google Maps road KM (${form.transportType})` : 'GPS recorded KM'} · {form.date}
@@ -246,7 +262,7 @@ export default function CreateExpensePage() {
               </p>
             </div>
             <div className="text-2xl font-bold text-blue-700 whitespace-nowrap">{gps ? `${shownKm.toFixed(2)} km` : '…'}</div>
-          </div>
+          </div>}
           <div>
             <Label htmlFor="type">Type *</Label>
             <Select
@@ -304,6 +320,13 @@ export default function CreateExpensePage() {
                   </SelectContent>
                 </Select>
               </div>
+              {serverTravel ? (
+                <div className="space-y-1 text-sm">
+                  {payableDay && payableDayLines(payableDay, gps?.gpsKm).map((line, i) => <p key={i}>{line}</p>)}
+                  <p>{reimbursement.ready ? `Unclaimed ${reimbursement.quote?.km} km · ₹${reimbursement.quote?.amount}` : 'Waiting for a completed, verified route.'}</p>
+                  <Button type="button" variant="outline" onClick={() => refreshRoute((n) => n + 1)}>Refresh payable travel</Button>
+                </div>
+              ) : <>
               <div>
                 <Label htmlFor="travelFrom">From *</Label>
                 <Input id="travelFrom" value={form.travelFrom} onChange={(e) => update({ travelFrom: e.target.value })} required className="bg-white" placeholder="Enter origin location" />
@@ -326,6 +349,7 @@ export default function CreateExpensePage() {
                 />
                 {errorText('approxKms')}
               </div>
+              </>}
             </div>
           )}
 

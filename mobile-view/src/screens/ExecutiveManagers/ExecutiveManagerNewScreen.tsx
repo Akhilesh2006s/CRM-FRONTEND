@@ -35,14 +35,16 @@ export default function ExecutiveManagerNewScreen({ navigation }: any) {
     setSubmitting(true);
     setErrorMessage(null);
     try {
-      await apiService.post('/executive-managers/create', {
+      const created = await apiService.post('/executive-managers/create', {
         name: form.name.trim(),
         email: form.email.trim(),
-        password: form.password.trim() || undefined,
         phone: form.phone.trim() || undefined,
         department: form.department.trim() || undefined,
       });
-      Alert.alert('Success', 'Executive Manager created successfully', [
+      const temporaryPassword = created?.temporaryPassword
+        ? `\n\nTemporary password (copy now, expires in 24 hours):\n${created.temporaryPassword}`
+        : '';
+      Alert.alert('Success', `Executive Manager created successfully.${temporaryPassword}`, [
         { text: 'OK', onPress: () => navigation.goBack() },
       ]);
     } catch (error: any) {
@@ -88,14 +90,7 @@ export default function ExecutiveManagerNewScreen({ navigation }: any) {
         />
       </PageSection>
       <PageSection title="Login">
-        <WebLabel>Password</WebLabel>
-        <WebInput
-          placeholder="Password"
-          value={form.password}
-          onChangeText={(v) => setField('password', v)}
-          secureTextEntry
-        />
-        <Text style={styles.help}>Leave empty to use the default: Password123</Text>
+        <Text style={styles.help}>A temporary password is created on the server and shown once after saving.</Text>
       </PageSection>
       <WebButton
         title={submitting ? 'Creating…' : 'Create Manager'}

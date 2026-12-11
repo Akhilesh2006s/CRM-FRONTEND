@@ -28,6 +28,9 @@ export default function EmployeesActiveScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [passwordFor, setPasswordFor] = useState<{ id: string; name: string } | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
   const loadData = useCallback(async () => {
     try {
@@ -53,24 +56,35 @@ export default function EmployeesActiveScreen({ navigation }: any) {
     loadData();
   };
 
-  const resetPassword = (id: string, name: string) => {
-    showConfirm(
-      'Reset Password',
-      `Reset password for ${name} to "Password123"?`,
-      async () => {
-        try {
-          setBusyId(id);
-          await apiService.put(`/employees/${id}/reset-password`, {});
-          showAlert('Success', `Password reset to Password123 for ${name}`);
-          loadData();
-        } catch (e: any) {
-          showAlert('Error', e?.message || 'Failed to reset password');
-        } finally {
-          setBusyId(null);
-        }
-      },
-      'Reset',
-    );
+  const openPasswordReset = (id: string, name: string) => {
+    setPasswordFor({ id, name });
+    setNewPassword('');
+    setConfirmPassword('');
+  };
+
+  const resetPassword = async () => {
+    if (!passwordFor) return;
+    const password = newPassword.trim();
+    if (password.length < 6) {
+      showAlert('Error', 'New password must be at least 6 characters');
+      return;
+    }
+    if (password !== confirmPassword.trim()) {
+      showAlert('Error', 'Passwords do not match');
+      return;
+    }
+    try {
+      setBusyId(passwordFor.id);
+      await apiService.put(`/employees/${passwordFor.id}/reset-password`, { newPassword: password });
+      showAlert('Success', `Password updated for ${passwordFor.name}. They can sign in with the new password.`);
+      setPasswordFor(null);
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (e: any) {
+      showAlert('Error', e?.message || 'Failed to reset password');
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const resetDevice = (id: string, name: string) => {
@@ -152,6 +166,40 @@ export default function EmployeesActiveScreen({ navigation }: any) {
         contentContainerStyle={styles.contentContainer}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
+        {passwordFor ? (
+          <Card>
+            <CardTitle title={`Reset password for ${passwordFor.name}`} />
+            <Text style={styles.count}>
+              Enter the new password. The employee signs in with their company number and this password.
+            </Text>
+            <WebInput
+              value={newPassword}
+              onChangeText={setNewPassword}
+              placeholder="New password (min 6 characters)"
+              secureTextEntry
+              autoCapitalize="none"
+            />
+            <WebInput
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              placeholder="Confirm new password"
+              secureTextEntry
+              autoCapitalize="none"
+            />
+            <ActionRow>
+              <TouchableOpacity
+                style={[styles.btn, styles.btnPrimary]}
+                onPress={resetPassword}
+                disabled={busyId === passwordFor.id}
+              >
+                <Text style={styles.btnPrimaryText}>{busyId === passwordFor.id ? 'Resetting…' : 'Reset'}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.btn} onPress={() => setPasswordFor(null)} disabled={busyId === passwordFor.id}>
+                <Text style={styles.btnText}>Cancel</Text>
+              </TouchableOpacity>
+            </ActionRow>
+          </Card>
+        ) : null}
         <Text style={styles.count}>{filtered.length} employee{filtered.length === 1 ? '' : 's'}</Text>
         {filtered.length === 0 ? (
           <EmptyState icon="👥" title="No active employees found" message={searchQuery ? 'Try a different search.' : undefined} />
@@ -184,7 +232,7 @@ export default function EmployeesActiveScreen({ navigation }: any) {
                 {!isCoordinator ? (
                   <TouchableOpacity
                     style={styles.btn}
-                    onPress={() => resetPassword(e._id, e.name)}
+                    onPress={() => openPasswordReset(e._id, e.name)}
                     disabled={busyId === e._id}
                   >
                     <Text style={styles.btnText}>Reset Password</Text>

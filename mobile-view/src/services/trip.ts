@@ -222,18 +222,17 @@ export async function cancelTrip() {
 }
 
 /** Raise the travel expense for an ended trip; km and amount come from the trip. */
-export async function claimTrip(trip: TripSummary, remarks: string) {
+export async function claimTrip(trip: TripSummary, remarks: string, payableLegIds?: string[]) {
   return apiService.post('/expenses/create', {
     tripId: trip._id,
+    payableLegIds,
     category: 'travel',
     transportType: trip.vehicle,
-    approxKms: trip.distanceKm,
-    amount: trip.amount,
     date: trip.startedAt,
     travelFrom: trip.fromPlace,
     travelTo: trip.toPlace,
     employeeRemarks: remarks,
-    title: `${trip.vehicle} trip ${trip.distanceKm} km`,
+    title: `${trip.vehicle} trip`,
   });
 }
 

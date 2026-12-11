@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { apiRequest } from '@/lib/api'
 import { toast } from 'sonner'
+import { PayableAnchorsEditor } from '@/components/tracking/PayableRouteAdmin'
+import { usePermissions } from '@/components/permissions/PermissionsProvider'
 
 type Home = { latitude?: number; longitude?: number; address?: string; radiusM?: number; source?: string; approx?: boolean; setAt?: string }
 type Employee = {
@@ -21,6 +23,7 @@ const LABELS: Record<Key, string> = { home1: 'Home 1 (address at joining)', home
 
 /** Admin: the Home 1 / Home 2 geofences employees start their day from. */
 export default function HomeLocationsPage() {
+  const { user } = usePermissions()
   const [rows, setRows] = useState<Employee[]>([])
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
@@ -157,16 +160,17 @@ export default function HomeLocationsPage() {
               <th className="py-2 px-3">Employee</th>
               <th className="py-2 px-3">{LABELS.home1}</th>
               <th className="py-2 px-3">{LABELS.home2}</th>
+              <th className="py-2 px-3">Payable route</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={3} className="py-6 text-center text-neutral-500">Loading…</td>
+                <td colSpan={4} className="py-6 text-center text-neutral-500">Loading…</td>
               </tr>
             ) : shown.length === 0 ? (
               <tr>
-                <td colSpan={3} className="py-6 text-center text-neutral-500">No employees found.</td>
+                <td colSpan={4} className="py-6 text-center text-neutral-500">No employees found.</td>
               </tr>
             ) : (
               shown.map((r) => (
@@ -177,6 +181,7 @@ export default function HomeLocationsPage() {
                   </td>
                   {cell(r, 'home1')}
                   {cell(r, 'home2')}
+                  <td className="p-2">{(user?.role === 'Admin' || user?.role === 'Super Admin') && <PayableAnchorsEditor employeeId={r._id} />}</td>
                 </tr>
               ))
             )}

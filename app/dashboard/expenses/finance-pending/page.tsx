@@ -1,4 +1,5 @@
 'use client'
+import { frozenTravelLines, type FrozenTravel } from '@/mobile-view/src/lib/payableTravel'
 
 import { useEffect, useState } from 'react'
 import { Card } from '@/components/ui/card'
@@ -12,6 +13,7 @@ import { ExpenseDateFilterBar } from '@/components/expenses/ExpenseDateFilterBar
 import { EMPTY_EXPENSE_FILTER, expenseYears, filterExpenses } from '@/lib/expenseDateFilter'
 
 type Expense = ApprovalExpense & {
+  payableTravel?: FrozenTravel
   _id: string
   title: string
   amount: number
@@ -209,7 +211,9 @@ export default function FinancePendingExpensesPage() {
                     <TableCell className="text-right">{expense.category?.toLowerCase() === 'travel' ? money(expense.approxKms) : '-'}</TableCell>
                     <TableCell className="text-right">{typeof expense.gpsAmount === 'number' ? money(expense.gpsAmount) : '-'}</TableCell>
                     <TableCell>{expense.approvedBy?.name || '-'}</TableCell>
-                    <TableCell className="text-right font-medium">{money(expense.approvedAmount)}</TableCell>
+                    <TableCell className="text-right font-medium">{money(expense.approvedAmount)}
+                      {expense.payableTravel && frozenTravelLines(expense.payableTravel).map((line, i) => <p key={i} className="text-xs">{line}</p>)}
+                    </TableCell>
                     <TableCell className="max-w-[220px] whitespace-pre-wrap">{expense.financeRemarks || '-'}</TableCell>
                     <TableCell>{getPendingMonth(expense)}</TableCell>
                   </TableRow>

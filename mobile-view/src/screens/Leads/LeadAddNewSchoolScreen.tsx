@@ -21,11 +21,18 @@ import { WebInput, WebButton, WebSelect, WebLabel } from '../../ui/WebPrimitives
 import MessageBanner from '../../components/MessageBanner';
 import { getCurrentLocation } from '../../services/location';
 import {
+  useFieldDay,
+  openFieldDay,
+  FIELD_APPROVAL_LABELS,
+  fieldPermissionStateOf,
+} from '../../components/SchoolVisitActions';
+import {
   LEAD_PRODUCT_STATUSES,
   validateLeadStyleProducts,
   chanceForStatus,
   type LeadProductStatus,
 } from '../../lib/crm/leadProductRules';
+import type { Vehicle } from '../../lib/payableTravel';
 
 import { ymdToDmy } from '../../utils/dateFormat';
 const TERM_OPTIONS = [
@@ -74,6 +81,11 @@ function parseFollowUpDate(s: string): string | undefined {
 export default function LeadAddNewSchoolScreen({ navigation }: any) {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'Super Admin' || Boolean((user as any)?.isSuperAdmin);
+  /** BDE field create: Start Day + Bike/Car GPS stop for travel expense (same chain as Submit & Check Out). */
+  const needsExpenseVisit = !isSuperAdmin;
+  const { day: fieldDay, reload: reloadFieldDay, loading: fieldDayLoading } = useFieldDay();
+  const fieldPermission = fieldPermissionStateOf(fieldDay);
+  const [expenseVehicle, setExpenseVehicle] = useState<Vehicle | null>(null);
   const [bdeOptions, setBdeOptions] = useState<{ _id: string; name: string; zone?: string; cluster?: string }[]>([]);
   const [form, setForm] = useState({
     school_type: 'New',
@@ -409,26 +421,78 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
       return;
     }
 
+    if (needsExpenseVisit) {
+      if (fieldDayLoading) {
+        setErrorMessage('Checking Start Day status… tap Create again in a moment.');
+        void reloadFieldDay();
+        return;
+      }
+      if (fieldPermission === 'no_day') {
+        Alert.alert('Start Day first', 'Start your day first so this lead create can be recorded for travel expense.', [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Start Day', onPress: openFieldDay },
+        ]);
+        return;
+      }
+      if (fieldPermission === 'pending') {
+        setErrorMessage('Field work approval is still pending. Wait for approval, then create the lead.');
+        return;
+      }
+      if (fieldPermission === 'required' || fieldPermission === 'rejected') {
+        setErrorMessage(FIELD_APPROVAL_LABELS.needed);
+        return;
+      }
+      if (fieldDay?.openVisit) {
+        setErrorMessage(
+          `Check out of ${fieldDay.openVisit.schoolName || 'the current school'} first (Submit & Check Out), then create this lead.`,
+        );
+        return;
+      }
+      if (expenseVehicle !== 'Bike' && expenseVehicle !== 'Car') {
+        setErrorMessage('Choose Bike or Car (travel expense) below, then tap Create again.');
+        return;
+      }
+      void createLeadWithExpense(expenseVehicle);
+      return;
+    }
+
+    void createLeadWithExpense(null);
+  };
+
+  const createLeadWithExpense = async (vehicle: Vehicle | null) => {
     setSubmitting(true);
     try {
-      const productsPayload = selectedProducts.map((p) => {
-        const strengthNum = Number(p.strength) || 0;
-        const hotOrWarm = p.status === 'Hot' || p.status === 'Warm';
-        return {
-          product_name: p.name,
-          quantity: strengthNum > 0 ? strengthNum : 1,
-          unit_price: hotOrWarm ? Number(p.unit_price) || 0 : 0,
-          term: p.term || 'Term 1',
-          status: p.status,
-          strength: strengthNum,
-          chance: hotOrWarm ? Number(p.chance) || 0 : 0,
-          not_interested_reason:
-            p.status === 'Not Interested' ? p.not_interested_reason.trim() : '',
-        };
-      });
+      const productsPayload = products
+        .filter((p) => p.checked)
+        .map((p) => {
+          const strengthNum = Number(p.strength) || 0;
+          const hotOrWarm = p.status === 'Hot' || p.status === 'Warm';
+          return {
+            product_name: p.name,
+            quantity: strengthNum > 0 ? strengthNum : 1,
+            unit_price: hotOrWarm ? Number(p.unit_price) || 0 : 0,
+            term: p.term || 'Term 1',
+            status: p.status,
+            strength: strengthNum,
+            chance: hotOrWarm ? Number(p.chance) || 0 : 0,
+            not_interested_reason:
+              p.status === 'Not Interested' ? p.not_interested_reason.trim() : '',
+          };
+        });
+
+      let latitude = form.latitude ? Number(form.latitude) : undefined;
+      let longitude = form.longitude ? Number(form.longitude) : undefined;
+      let accuracy: number | undefined;
+      if (needsExpenseVisit) {
+        const here = await getCurrentLocation();
+        latitude = here.latitude;
+        longitude = here.longitude;
+        accuracy = here.accuracy;
+        setForm((f) => ({ ...f, latitude: String(here.latitude), longitude: String(here.longitude) }));
+      }
 
       // Same payload as web new-school (no lead_status / priority: the backend derives them).
-      const payload = {
+      const payload: Record<string, unknown> = {
         school_name: form.school_name,
         school_type: form.school_type || 'New',
         contact_person: form.contact_person,
@@ -446,8 +510,8 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
         area: form.area || undefined,
         mandal: form.mandal || undefined,
         cluster: form.cluster || undefined,
-        latitude: form.latitude ? Number(form.latitude) : undefined,
-        longitude: form.longitude ? Number(form.longitude) : undefined,
+        latitude,
+        longitude,
         zone: form.zone || undefined,
         branches: form.branches ? Number(form.branches) : undefined,
         no_of_branches: form.branches ? Number(form.branches) : undefined,
@@ -461,10 +525,15 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
         assigned_to: isSuperAdmin ? form.assigned_to : user?._id,
         cluster_code: form.cluster || form.cluster_code || undefined,
       };
+      if (needsExpenseVisit && vehicle) {
+        payload.expenseVisit = true;
+        payload.vehicle = vehicle;
+        if (accuracy != null) payload.accuracy = accuracy;
+      }
 
       await apiService.post('/dc-orders/create', payload);
       setErrorMessage(null);
-      // Same as the web: go to Follow-up Leads, where the new lead is listed.
+      await reloadFieldDay();
       Alert.alert('Lead created', 'New school lead created successfully.');
       if (typeof navigation.replace === 'function') navigation.replace('LeadFollowup');
       else navigation.navigate('LeadFollowup');
@@ -503,6 +572,28 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
           />
         )}
         <Text style={styles.mandatoryNote}>Fields marked * are required.</Text>
+        {needsExpenseVisit ? (
+          <MessageBanner
+            type={
+              fieldPermission === 'no_day' || (fieldPermission === 'allowed' && !fieldDay?.openVisit)
+                ? 'success'
+                : 'error'
+            }
+            message={
+              fieldPermission === 'no_day'
+                ? 'Start Day first. Creating this lead records GPS + Bike/Car for travel expense (like Submit & Check Out).'
+                : fieldPermission === 'pending'
+                  ? 'Field work approval is pending. You can create the lead after it is approved.'
+                  : fieldPermission === 'required' || fieldPermission === 'rejected'
+                    ? FIELD_APPROVAL_LABELS.needed
+                    : fieldDay?.openVisit
+                      ? `Check out of ${fieldDay.openVisit.schoolName || 'the current school'} first, then create this lead.`
+                      : 'Start Day is active. On create you will choose Bike or Car; GPS is recorded for expense.'
+            }
+            actionLabel={fieldPermission === 'no_day' ? 'Start Day' : undefined}
+            onAction={fieldPermission === 'no_day' ? openFieldDay : undefined}
+          />
+        ) : null}
 
         <PageSection title="School">
 
@@ -886,6 +977,24 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
           <MessageBanner type="error" message={errorMessage} onDismiss={clearMessages} />
         ) : null}
 
+        {needsExpenseVisit ? (
+          <View style={styles.fieldContainer}>
+            <Text style={styles.label}>Travel mode for expense *</Text>
+            <View style={styles.vehicleRow}>
+              {(['Bike', 'Car'] as Vehicle[]).map((v) => (
+                <TouchableOpacity
+                  key={v}
+                  style={[styles.vehicleChip, expenseVehicle === v && styles.vehicleChipOn]}
+                  onPress={() => setExpenseVehicle(v)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.vehicleChipText, expenseVehicle === v && styles.vehicleChipTextOn]}>{v}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        ) : null}
+
         <WebButton
           title={submitting ? 'Creating...' : 'Create New School Lead'}
           onPress={handleSubmit}
@@ -1027,4 +1136,18 @@ const styles = StyleSheet.create({
   },
   datePickerTitle: { ...typography.label.large, color: colors.textPrimary },
   doneText: { color: colors.primary, fontWeight: '600', fontSize: 16 },
+  vehicleRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  vehicleChip: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#DCE3EC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+  },
+  vehicleChipOn: { borderColor: colors.primary, backgroundColor: colors.primary },
+  vehicleChipText: { fontSize: 15, fontWeight: '600', color: colors.textPrimary },
+  vehicleChipTextOn: { color: '#fff' },
 });

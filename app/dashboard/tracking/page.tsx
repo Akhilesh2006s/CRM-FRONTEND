@@ -8,6 +8,9 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { apiRequest } from '@/lib/api'
 import { toast } from 'sonner'
+import { PayableGpsReview } from '@/components/tracking/PayableRouteAdmin'
+import { DayRouteView } from '@/components/tracking/DayRouteView'
+import { usePermissions } from '@/components/permissions/PermissionsProvider'
 
 const START_LABELS: Record<string, string> = { home1: 'Home 1', home2: 'Home 2', other: 'Others' }
 
@@ -15,6 +18,7 @@ type Person = { _id: string; name?: string; empCode?: string; role?: string; zon
 type DayRow = {
   employee: Person
   attendanceId: string
+  gpsPoints?: number
   mode: 'office' | 'field'
   officeName?: string
   startLocationType?: string
@@ -120,6 +124,7 @@ function MapLink({ lat, lng, label = 'Map' }: { lat?: number; lng?: number; labe
 
 /** Field Tracking: every employee's day — office / field, trips, schools with entry / exit photos and totals. */
 export default function FieldTrackingPage() {
+  const { user } = usePermissions()
   const [day, setDay] = useState(todayIST())
   const [rows, setRows] = useState<DayRow[]>([])
   const [loading, setLoading] = useState(true)
@@ -284,6 +289,13 @@ export default function FieldTrackingPage() {
                     {isOpen && (
                       <tr className="border-t bg-neutral-50/60">
                         <td colSpan={10} className="p-4">
+                          {id && (user?.role === 'Admin' || user?.role === 'Super Admin') && (
+                            <details className="mb-3">
+                              <summary>Review payable GPS</summary>
+                              <DayRouteView key={`gps:${id}:${day}`} employeeId={id} initialDate={day} />
+                              <PayableGpsReview key={`${id}:${day}`} employeeId={id} day={day} rawGpsKm={r.gpsPoints ? r.distanceKm : undefined} />
+                            </details>
+                          )}
                           {!detail ? (
                             <p className="text-sm text-neutral-500">Loading the day…</p>
                           ) : (

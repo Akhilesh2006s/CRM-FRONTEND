@@ -82,6 +82,8 @@ export default function ExpenseCreateScreen({ navigation }: any) {
   // Travel modes that need a bill / ticket upload (Super Admin → Expense Policy).
   const [ticketModes, setTicketModes] = useState<string[] | null>(null);
   const [form, setForm] = useState(emptyForm());
+  const [routeRevision, refreshRoute] = useState(0);
+  const payableDay = usePayableDay(form.date, form.type === 'travel', routeRevision);
   const [billFiles, setBillFiles] = useState<PickedFile[]>([]);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
@@ -127,8 +129,10 @@ export default function ExpenseCreateScreen({ navigation }: any) {
   const needsHotel = form.type === 'food' || form.type === 'accommodation';
   const isStay = form.type === 'accommodation';
   const amountLocked = isTravelType && isPerKmMode(form.transportType);
+  const reimbursement = reimbursementState(payableDay, form.transportType);
+  const serverTravel = amountLocked && reimbursement.locked;
   const autoAmount = amountLocked ? calcTravelAmount(form.transportType, Number(form.approxKms) || 0, rates) : '';
-  const amountValue = amountLocked ? autoAmount : form.amount;
+  const amountValue = serverTravel ? String(reimbursement.quote?.amount ?? '') : amountLocked ? autoAmount : form.amount;
   // Travel needs a bill / ticket only in the modes the expense policy lists; other types always need a bill.
   const billOptional =
     isTravelType &&
@@ -225,7 +229,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
 
   const validate = (): FieldErrors => {
     const errors: FieldErrors = {};
-    if (isTravelType && amountLocked && !(Number(form.approxKms) > 0)) errors.approxKms = 'Enter the kilometres travelled.';
+    if (isTravelType && amountLocked && !serverTravel && !(Number(form.approxKms) > 0)) errors.approxKms = 'Enter the kilometres travelled.';
     if (needsHotel) {
       if (!form.hotelName.trim()) errors.hotelName = 'Hotel Name is required.';
       if (!form.hotelAddress.trim()) errors.hotelAddress = 'Hotel Address is required.';
@@ -243,11 +247,15 @@ export default function ExpenseCreateScreen({ navigation }: any) {
 
   const handleSubmit = async () => {
     setErrorMessage(null);
+    if (serverTravel && !reimbursement.ready) {
+      showError('No unclaimed verified travel is available, or the workday is still pending.');
+      return;
+    }
     if (!form.type || (!isStay && !form.date) || !(Number(amountValue) > 0)) {
       showError(amountLocked ? 'Enter the kilometres travelled to calculate the amount' : 'Please fill in Type, Date and Amount');
       return;
     }
-    if (isTravelType && (!form.transportType || !form.travelFrom.trim() || !form.travelTo.trim())) {
+    if (isTravelType && (!form.transportType || (!serverTravel && (!form.travelFrom.trim() || !form.travelTo.trim())))) {
       showError('Please fill in all required travel fields (Travel mode, From, To)');
       return;
     }
@@ -264,7 +272,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
       const expenseData: Record<string, string | number | undefined> = {
         title: `${form.type.charAt(0).toUpperCase() + form.type.slice(1)} Expense`,
         category: form.type,
-        amount: Number(amountValue),
+        amount: serverTravel ? undefined : Number(amountValue),
         date: isStay ? form.checkInDate || form.date : form.date,
         receiptNumber: form.receiptNumber.trim() || undefined,
         employeeRemarks: form.remarks.trim() || undefined,
@@ -274,7 +282,8 @@ export default function ExpenseCreateScreen({ navigation }: any) {
         expenseData.transportType = form.transportType;
         expenseData.travelFrom = form.travelFrom.trim();
         expenseData.travelTo = form.travelTo.trim();
-        if (form.approxKms) expenseData.approxKms = Number(form.approxKms);
+        if (!serverTravel && form.approxKms) expenseData.approxKms = Number(form.approxKms);
+        if (serverTravel) expenseData.payableLegIds = JSON.stringify(reimbursement.quote?.legIds);
       }
       if (needsHotel) {
         expenseData.hotelName = form.hotelName.trim();
@@ -305,6 +314,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
       setBillFiles([]);
     } catch (e: any) {
       showError(e?.message || 'Failed to create expense');
+      if (serverTravel) refreshRoute((n) => n + 1);
     } finally {
       setSubmitting(false);
     }
@@ -338,7 +348,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
           nestedScrollEnabled
         >
           {errorMessage && <MessageBanner type="error" message={errorMessage} onDismiss={() => setErrorMessage(null)} />}
-          <View style={styles.gpsCard}>
+          {!serverTravel && <View style={styles.gpsCard}>
             <View style={{ flex: 1 }}>
               <Text style={styles.gpsTitle}>
                 {roadKm != null ? `Google Maps road KM (${form.transportType})` : 'GPS recorded KM'} · {ymdToDmy(isStay ? form.checkInDate || form.date : form.date)}
@@ -352,7 +362,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
               </Text>
             </View>
             <Text style={styles.gpsKm}>{gps ? `${shownKm.toFixed(2)} km` : '…'}</Text>
-          </View>
+          </View>}
 
           <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Expense</Text>
@@ -389,6 +399,13 @@ export default function ExpenseCreateScreen({ navigation }: any) {
                 items={TRAVEL_MODES.map((m) => ({ label: m, value: m }))}
                 placeholder="Select mode"
               />
+              {serverTravel ? (
+                <View>
+                  {payableDay && payableDayLines(payableDay, gps?.gpsKm).map((line, i) => <Text key={i}>{line}</Text>)}
+                  <Text>{reimbursement.ready ? `Unclaimed ${reimbursement.quote?.km} km · ₹${reimbursement.quote?.amount}` : 'Waiting for a completed, verified route.'}</Text>
+                  <WebButton title="Refresh payable travel" onPress={() => refreshRoute((n) => n + 1)} />
+                </View>
+              ) : <>
               <FormField label="From *" value={form.travelFrom} onChangeText={(t) => update({ travelFrom: t })} placeholder="Enter origin location" />
               <FormField label="To *" value={form.travelTo} onChangeText={(t) => update({ travelTo: t })} placeholder="Enter destination location" />
               <FormField
@@ -399,6 +416,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
                 keyboardType="decimal-pad"
                 error={fieldErrors.approxKms}
               />
+              </>}
             </View>
           )}
 
@@ -720,3 +738,5 @@ const styles = StyleSheet.create({
   datePickerTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
   doneText: { color: colors.primaryDark, fontWeight: '700', fontSize: 15 },
 });
+import { payableDayLines, reimbursementState } from '../../lib/payableTravel';
+import { usePayableDay } from '../../services/payableRoute';

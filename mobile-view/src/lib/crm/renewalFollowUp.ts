@@ -6,8 +6,17 @@
  * Keep in sync with the web lib/renewalFollowUp.ts.
  */
 
-export const RENEWAL_FOLLOW_UP_STATUSES = ['Renewed', 'Not Renewed', 'Hot', 'Warm', 'Visit Again'] as const
-export const CROSS_SALE_FOLLOW_UP_STATUSES = ['Hot', 'Warm', 'Visit Again', 'Not Interested'] as const
+/** Previously purchased products: Renewal / Not Renewal (stored as Renewed / Not Renewed). */
+export const RENEWAL_FOLLOW_UP_STATUSES = ['Renewed', 'Not Renewed'] as const
+/** Other products on a renewal lead: Hot / Warm only. */
+export const CROSS_SALE_FOLLOW_UP_STATUSES = ['Hot', 'Warm'] as const
+
+export const FOLLOW_UP_STATUS_LABELS: Record<string, string> = {
+  Renewed: 'Renewal',
+  'Not Renewed': 'Not Renewal',
+  Hot: 'Hot',
+  Warm: 'Warm',
+}
 
 const PRICED = new Set(['Renewed', 'Hot', 'Warm'])
 const DROPPED = new Set(['Not Renewed', 'Not Interested'])

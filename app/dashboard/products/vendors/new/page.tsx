@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { apiRequest } from '@/lib/api'
 import { getCurrentUser } from '@/lib/auth'
 import { toast } from 'sonner'
+import { TemporaryPasswordDialog } from '@/components/auth/TemporaryPasswordDialog'
 import { ArrowLeft, Save } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 
@@ -24,12 +25,12 @@ export default function NewVendorPage() {
   const [form, setForm] = useState({
     name: '',
     email: '',
-    password: '',
     assignedProducts: [] as string[],
   })
   const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [issuedPassword, setIssuedPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -85,16 +86,6 @@ export default function NewVendorPage() {
       setSubmitting(false)
       return
     }
-    if (!form.password.trim()) {
-      setError('Vendor password is required')
-      setSubmitting(false)
-      return
-    }
-    if (form.password.length < 6) {
-      setError('Password must be at least 6 characters')
-      setSubmitting(false)
-      return
-    }
     if (form.assignedProducts.length === 0) {
       setError('At least one product must be assigned to the vendor')
       setSubmitting(false)
@@ -102,16 +93,19 @@ export default function NewVendorPage() {
     }
 
     try {
-      await apiRequest('/vendors', {
+      const created = await apiRequest<{ temporaryPassword?: string }>('/vendors', {
         method: 'POST',
         body: JSON.stringify({
           name: form.name.trim(),
           email: form.email.trim().toLowerCase(),
-          password: form.password,
           assignedProducts: form.assignedProducts,
         }),
       })
       toast.success('Vendor created successfully!')
+      if (created?.temporaryPassword) {
+        setIssuedPassword(created.temporaryPassword)
+        return
+      }
       router.push('/dashboard/products/vendors')
     } catch (err: any) {
       setError(err?.message || 'Failed to create vendor')
@@ -176,19 +170,7 @@ export default function NewVendorPage() {
                 required
               />
             </div>
-            <div>
-              <Label htmlFor="password">Vendor Password *</Label>
-              <Input
-                id="password"
-                type="password"
-                className="bg-white text-neutral-900 mt-1"
-                value={form.password}
-                onChange={e => setForm(f => ({ ...f, password: e.target.value }))}
-                placeholder="Min 6 characters"
-                required
-              />
-              <p className="text-xs text-neutral-500 mt-1">Minimum 6 characters required</p>
-            </div>
+            <p className="text-sm text-neutral-600 md:col-span-2">A temporary password is created on the server and shown once after saving.</p>
           </div>
 
           <div className="space-y-4 pt-4 border-t border-neutral-200">
@@ -257,6 +239,14 @@ export default function NewVendorPage() {
           </div>
         </form>
       </Card>
+      <TemporaryPasswordDialog
+        password={issuedPassword}
+        title="Temporary password"
+        onClose={() => {
+          setIssuedPassword('')
+          router.push('/dashboard/products/vendors')
+        }}
+      />
     </div>
   )
 }

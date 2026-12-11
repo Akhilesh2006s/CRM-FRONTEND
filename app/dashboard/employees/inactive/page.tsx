@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { apiRequest } from '@/lib/api'
 import { toast } from 'sonner'
+import { TemporaryPasswordDialog } from '@/components/auth/TemporaryPasswordDialog'
 import { Pencil } from 'lucide-react'
 import { displayRoleName } from '@/lib/roleLabels'
 import { sanitizePhoneInput, validateStrictIndianMobile } from '@/lib/phone'
@@ -36,7 +37,8 @@ export default function InactiveEmployeesPage() {
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
   const [reactivating, setReactivating] = useState<Employee | null>(null)
-  const [form, setForm] = useState({ firstName: '', lastName: '', mobile: '', password: '' })
+  const [form, setForm] = useState({ firstName: '', lastName: '', mobile: '' })
+  const [issuedPassword, setIssuedPassword] = useState('')
   const [saving, setSaving] = useState(false)
 
   const load = async () => {
@@ -63,7 +65,7 @@ export default function InactiveEmployeesPage() {
   const openReactivate = (employee: Employee) => {
     if (employee.seatVacant) {
       setReactivating(employee)
-      setForm({ firstName: '', lastName: '', mobile: '', password: '' })
+      setForm({ firstName: '', lastName: '', mobile: '' })
       return
     }
     void reactivateLeave(employee)
@@ -95,18 +97,18 @@ export default function InactiveEmployeesPage() {
     }
     setSaving(true)
     try {
-      await apiRequest(`/employees/${reactivating._id}`, {
+      const updated = await apiRequest<{ temporaryPassword?: string }>(`/employees/${reactivating._id}`, {
         method: 'PUT',
         body: JSON.stringify({
           isActive: true,
           firstName: form.firstName.trim(),
           lastName: form.lastName.trim(),
           mobile: mobileCheck.digits,
-          password: form.password || undefined,
         }),
       })
       toast.success('New employee is on this login. Leads and clients are unchanged.')
       setReactivating(null)
+      if (updated?.temporaryPassword) setIssuedPassword(updated.temporaryPassword)
       load()
     } catch (e: any) {
       toast.error(e?.message || 'Failed to reactivate')
@@ -201,10 +203,7 @@ export default function InactiveEmployeesPage() {
               <Label>Mobile *</Label>
               <Input className="mt-1" value={form.mobile} inputMode="numeric" maxLength={15} placeholder="10 to 15 digits" onChange={(e) => setForm({ ...form, mobile: sanitizePhoneInput(e.target.value) })} />
             </div>
-            <div>
-              <Label>Password</Label>
-              <Input className="mt-1" type="password" value={form.password} placeholder="Leave blank to keep the current password" onChange={(e) => setForm({ ...form, password: e.target.value })} />
-            </div>
+            <p className="text-sm text-neutral-600">A temporary password is created on the server and shown once. The previous password stops working.</p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setReactivating(null)}>Cancel</Button>
@@ -214,6 +213,11 @@ export default function InactiveEmployeesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <TemporaryPasswordDialog
+        password={issuedPassword}
+        title="Temporary password"
+        onClose={() => setIssuedPassword('')}
+      />
     </div>
   )
 }

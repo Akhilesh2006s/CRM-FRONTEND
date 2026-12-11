@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,6 +10,7 @@ import { apiRequest } from '@/lib/api'
 import { toast } from 'sonner'
 
 export default function ChangePasswordPage() {
+  const router = useRouter()
   const [oldPassword, setOldPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -32,14 +34,24 @@ export default function ChangePasswordPage() {
 
     setSubmitting(true)
     try {
-      await apiRequest('/auth/change-password', {
+      const data = await apiRequest<{ token?: string }>('/auth/change-password', {
         method: 'PUT',
         body: JSON.stringify({ oldPassword, newPassword }),
       })
+      if (data?.token) {
+        localStorage.setItem('authToken', data.token)
+        const stored = localStorage.getItem('authUser')
+        let user: { mustChangePassword?: boolean; token?: string } = {}
+        try { user = stored ? JSON.parse(stored) : {} } catch { user = {} }
+        user.mustChangePassword = false
+        user.token = data.token
+        localStorage.setItem('authUser', JSON.stringify(user))
+      }
       toast.success('Password updated successfully')
       setOldPassword('')
       setNewPassword('')
       setConfirmPassword('')
+      router.push('/dashboard')
     } catch (err: any) {
       toast.error(err?.message || 'Failed to change password')
     } finally {

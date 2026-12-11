@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons';
 import PasswordInput from '../../ui/PasswordInput';
 import { useAuth } from '../../context/AuthContext';
 import { apiService } from '../../services/api';
+import { getLoginErrorMessage } from '../../services/login';
 import { colors, gradients } from '../../theme/colors';
 import { typography } from '../../theme/typography';
 
@@ -48,8 +49,8 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       await login(mobile, password);
-    } catch (err: any) {
-      setError(err.message || 'Invalid credentials');
+    } catch (err) {
+      setError(getLoginErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -62,17 +63,11 @@ export default function LoginScreen() {
     }
     setForgotLoading(true);
     try {
-      const data = await apiService.post('/auth/forgot-password', {
+      await apiService.post('/auth/forgot-password', {
         mobile: forgotId.trim(),
         email: forgotId.trim(),
       });
-      if (data?.otp) {
-        Alert.alert('OTP sent', `Dev OTP: ${data.otp}`);
-        setForgotOtp(String(data.otp));
-      } else {
-        Alert.alert('OTP sent', data?.message || 'If account exists, OTP sent');
-      }
-      setForgotStep('reset');
+      Alert.alert('Password reset', 'Password reset by text is unavailable. Ask an administrator to reset your password.');
     } catch (err: any) {
       Alert.alert('Error', err.message || 'Failed to send OTP');
     } finally {

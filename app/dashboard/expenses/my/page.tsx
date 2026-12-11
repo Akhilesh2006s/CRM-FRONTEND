@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Plus, Eye } from 'lucide-react'
 import { useSearchParams } from 'next/navigation'
 import Link from 'next/link'
+import { type FrozenTravel } from '@/mobile-view/src/lib/payableTravel'
 import {
   type ApprovalExpense,
   type MyExpenseView,
@@ -27,6 +28,7 @@ import { ExpenseDateFilterBar } from '@/components/expenses/ExpenseDateFilterBar
 import { EMPTY_EXPENSE_FILTER, expenseYears, filterExpenses } from '@/lib/expenseDateFilter'
 
 type Expense = ApprovalExpense & {
+  payableTravel?: FrozenTravel
   _id: string
   title: string
   amount: number
@@ -227,9 +229,11 @@ function MyExpensesList() {
                     {showReason && (
                       <TableCell className="max-w-[260px] whitespace-pre-wrap text-sm text-neutral-700">
                         {expense.rejectionReason || '-'}
+                        {expense.status === 'Rejected' && expense.payableTravel && <p>Rejected travel legs remain reserved. Contact your approver.</p>}
                       </TableCell>
                     )}
                     <TableCell>
+                      {expense.payableTravel && expense.status === 'Needs Correction' && <Link href={`/dashboard/expenses/edit/${expense._id}`} className="mr-2 text-blue-700">Correct claim</Link>}
                       <Button
                         variant="ghost"
                         size="sm"

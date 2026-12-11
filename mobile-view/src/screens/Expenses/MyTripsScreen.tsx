@@ -7,6 +7,7 @@ import ScreenShell from '../../ui/ScreenShell';
 import MessageBanner from '../../components/MessageBanner';
 import { apiService } from '../../services/api';
 import { claimTrip, type TripSummary } from '../../services/trip';
+import { reimbursementState, type PayableDay } from '../../lib/payableTravel';
 
 const rupees = (n: number) => `₹${(Number(n) || 0).toFixed(2)}`;
 const when = (v?: string) =>
@@ -37,14 +38,36 @@ export default function MyTripsScreen() {
     load();
   }, [load]);
 
-  const claim = async (trip: TripSummary) => {
+  const claim = async (trip: TripSummary, legIds?: string[]) => {
     setClaiming(trip._id);
     try {
-      await claimTrip(trip, trip.purpose || 'Work trip');
-      Alert.alert('Expense raised', `${trip.distanceKm} km by ${trip.vehicle}: ${rupees(trip.amount)} sent for approval.`);
+      const claim = await claimTrip(trip, trip.purpose || 'Work trip', legIds);
+      Alert.alert('Expense raised', `${claim.approxKms} payable km by ${trip.vehicle}: ${rupees(claim.amount)} sent for approval.`);
       await load();
     } catch (e: any) {
       Alert.alert('Could not claim', e?.response?.data?.message || e?.message || 'Try again');
+    } finally {
+      setClaiming('');
+    }
+  };
+
+  const previewClaim = async (trip: TripSummary) => {
+    setClaiming(trip._id);
+    try {
+      const date = new Date(new Date(trip.startedAt).getTime() + 330 * 60000).toISOString().slice(0, 10);
+      const route: PayableDay = await apiService.get(`/field-day/payable-route?date=${date}&tripId=${encodeURIComponent(trip._id)}`);
+      const { locked, ready, quote } = reimbursementState(route, trip.vehicle);
+      if (!ready) {
+        Alert.alert('Travel claim pending', 'No unclaimed verified legs are available for this trip.');
+        return;
+      }
+      const amount = locked ? quote?.amount ?? 0 : trip.amount;
+      Alert.alert('Confirm travel claim', `${locked ? quote?.km : trip.distanceKm} km · ${rupees(amount)}`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Submit', onPress: () => void claim(trip, quote?.legIds) },
+      ]);
+    } catch (error: any) {
+      Alert.alert('Could not load claim', error.message || 'Try again.');
     } finally {
       setClaiming('');
     }
@@ -73,7 +96,7 @@ export default function MyTripsScreen() {
         <Card key={t._id}>
           <CardTitle
             title={`${t.distanceKm} km · ${t.vehicle}`}
-            subtitle={rupees(t.amount)}
+            subtitle="Recorded GPS distance"
             badge={t.expenseId ? 'Claimed' : undefined}
             tone="success"
           />
@@ -81,19 +104,17 @@ export default function MyTripsScreen() {
           <InfoRow label="End" value={when(t.endedAt)} />
           {t.fromPlace || t.toPlace ? <InfoRow label="Route" value={`${t.fromPlace || '?'} → ${t.toPlace || '?'}`} /> : null}
           <InfoRow label="Purpose" value={t.purpose} />
-          {t.expenseId ? null : t.distanceKm > 0 ? (
+          {t.expenseId ? null : (
             <ActionRow>
               <View style={{ flex: 1 }}>
                 <WebButton
-                  title="Claim as Travel Expense"
-                  onPress={() => claim(t)}
+                  title="Preview Travel Claim"
+                  onPress={() => previewClaim(t)}
                   loading={claiming === t._id}
                   disabled={!!claiming}
                 />
               </View>
             </ActionRow>
-          ) : (
-            <Text style={styles.meta}>No distance recorded.</Text>
           )}
         </Card>
       ))}

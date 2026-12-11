@@ -57,8 +57,9 @@ export function SignInLanding() {
 
   // Already signed in on this browser: go straight to the dashboard.
   useEffect(() => {
-    const user = getCurrentUser() as { role?: string; _id?: string } | null
-    if (user) router.replace(homeFor(user))
+    const user = getCurrentUser() as { role?: string; _id?: string; mustChangePassword?: boolean } | null
+    if (user?.mustChangePassword) router.replace('/dashboard/settings/password')
+    else if (user) router.replace(homeFor(user))
   }, [router])
 
   async function onSubmit(e: React.FormEvent) {
@@ -67,7 +68,11 @@ export function SignInLanding() {
     try {
       const user = await login(mobile, password)
       toast.success('Welcome back! Redirecting…')
-      router.push(homeFor(user as { role?: string; _id?: string }))
+      if ((user as { mustChangePassword?: boolean }).mustChangePassword) {
+        router.push('/dashboard/settings/password')
+      } else {
+        router.push(homeFor(user as { role?: string; _id?: string }))
+      }
     } catch (err: any) {
       toast.error(err?.message || 'Login failed')
     } finally {
@@ -80,16 +85,11 @@ export function SignInLanding() {
     if (!forgotId.trim()) return toast.error('Enter your official company number')
     setForgotLoading(true)
     try {
-      const data = await apiRequest<{ message?: string; otp?: string }>('/auth/forgot-password', {
+      await apiRequest('/auth/forgot-password', {
         method: 'POST',
         body: JSON.stringify({ mobile: forgotId.trim(), email: forgotId.trim() }),
       })
-      toast.success(data?.message || 'If the account exists, an OTP has been sent')
-      if (data?.otp) {
-        toast.message(`Dev OTP: ${data.otp}`)
-        setForgotOtp(data.otp)
-      }
-      setForgotStep('reset')
+      toast.message('Password reset by text is unavailable. Ask an administrator to reset your password.')
     } catch (err: any) {
       toast.error(err?.message || 'Failed to send OTP')
     } finally {

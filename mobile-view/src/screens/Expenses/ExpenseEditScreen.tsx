@@ -5,6 +5,7 @@ import { typography } from '../../theme/typography';
 import ScreenShell, { PageSection } from '../../ui/ScreenShell';
 import { WebInput, WebButton, WebSelect, DataTable, WebLabel } from '../../ui/WebPrimitives';
 import { apiService } from '../../services/api';
+import { frozenTravelLines, type FrozenTravel } from '../../lib/payableTravel';
 
 import DateField from '../../ui/DateField';
 export default function ExpenseEditScreen({ navigation, route }: any) {
@@ -19,6 +20,7 @@ export default function ExpenseEditScreen({ navigation, route }: any) {
   });
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [frozen, setFrozen] = useState<FrozenTravel>();
 
   useEffect(() => {
     loadExpense();
@@ -28,6 +30,7 @@ export default function ExpenseEditScreen({ navigation, route }: any) {
     try {
       setLoading(true);
       const data = await apiService.get(`/expenses/${id}`);
+      setFrozen(data.payableTravel);
       setForm({
         title: data.title || '',
         amount: data.amount ? data.amount.toString() : '',
@@ -52,7 +55,7 @@ export default function ExpenseEditScreen({ navigation, route }: any) {
 
     setSubmitting(true);
     try {
-      await apiService.put(`/expenses/${id}`, {
+      await apiService.put(`/expenses/${id}`, frozen ? { title: form.title, description: form.description } : {
         title: form.title,
         amount: parseFloat(form.amount),
         category: form.category,
@@ -86,6 +89,7 @@ export default function ExpenseEditScreen({ navigation, route }: any) {
     >
 <PageSection title="Expense">
         <FormField label="Title *" value={form.title} onChangeText={(text: string) => setForm((f) => ({ ...f, title: text }))} />
+        {frozen ? frozenTravelLines(frozen).map((line, i) => <Text key={i}>{line}</Text>) : <>
         <FormField
           label="Amount *"
           value={form.amount}
@@ -95,6 +99,7 @@ export default function ExpenseEditScreen({ navigation, route }: any) {
         <FormField label="Category *" value={form.category} onChangeText={(text: string) => setForm((f) => ({ ...f, category: text }))} />
         <Text style={styles.label}>Date *</Text>
         <DateField placeholder="Date *" value={form.date} onChange={(text: string) => setForm((f) => ({ ...f, date: text }))} />
+        </>}
         <View style={{ height: 14 }} />
         <FormField
           label="Pending Month"

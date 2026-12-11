@@ -63,6 +63,11 @@ export default function ExpenseListScreen({ navigation, route }: any) {
   };
 
   const handleSubmit = async () => {
+    if (category.toLowerCase() === 'travel') {
+      setShowAddModal(false);
+      navigation.navigate('ExpenseCreate');
+      return;
+    }
     setSuccessMessage(null);
     setErrorMessage(null);
     if (!date || !category || !amount || !description) {
@@ -187,7 +192,14 @@ export default function ExpenseListScreen({ navigation, route }: any) {
                   <TouchableOpacity
                     key={cat}
                     style={[styles.categoryButton, category === cat && styles.categoryButtonSelected]}
-                    onPress={() => setCategory(cat)}
+                    onPress={() => {
+                      if (cat === 'Travel') {
+                        setShowAddModal(false);
+                        navigation.navigate('ExpenseCreate');
+                      } else {
+                        setCategory(cat);
+                      }
+                    }}
                   >
                     <Text style={[styles.categoryButtonText, category === cat && styles.categoryButtonTextSelected]}>
                       {cat}

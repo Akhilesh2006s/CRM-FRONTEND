@@ -73,6 +73,14 @@ export default function ActiveEmployeesPage() {
     'Laptop if we given',
   ]
   const [offboarding, setOffboarding] = useState<{ id: string; name: string; status: string; checklist: string[] } | null>(null)
+  const [recovery, setRecovery] = useState<{ id: string; name: string } | null>(null)
+  const [recoveryTarget, setRecoveryTarget] = useState('')
+  const [recoveryResult, setRecoveryResult] = useState('')
+  const [passwordReset, setPasswordReset] = useState<{ id: string; name: string } | null>(null)
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [passwordBusy, setPasswordBusy] = useState(false)
+  const [recoveryBusy, setRecoveryBusy] = useState(false)
   
   // Get current user to check role
   const currentUser = getCurrentUser()
@@ -105,14 +113,60 @@ export default function ActiveEmployeesPage() {
     load()
   }, [])
 
-  const resetPassword = async (id: string, name: string) => {
-    if (!confirm(`Reset password for ${name} to "Password123"?`)) return
+  const openPasswordReset = (id: string, name: string) => {
+    setPasswordReset({ id, name })
+    setNewPassword('')
+    setConfirmPassword('')
+  }
+
+  const resetPassword = async () => {
+    if (!passwordReset) return
+    const password = newPassword.trim()
+    if (password.length < 6) {
+      toast.error('New password must be at least 6 characters')
+      return
+    }
+    if (password !== confirmPassword.trim()) {
+      toast.error('Passwords do not match')
+      return
+    }
+    setPasswordBusy(true)
     try {
-      await apiRequest(`/employees/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({}) })
-      toast.success(`Password reset to Password123 for ${name}`)
-      load()
+      await apiRequest(`/employees/${passwordReset.id}/reset-password`, {
+        method: 'PUT',
+        body: JSON.stringify({ newPassword: password }),
+      })
+      toast.success(`Password updated for ${passwordReset.name}. They can sign in with the new password.`)
+      setPasswordReset(null)
+      setNewPassword('')
+      setConfirmPassword('')
     } catch (e: any) {
       toast.error(e?.message || 'Failed to reset password')
+    } finally {
+      setPasswordBusy(false)
+    }
+  }
+
+  const openRecovery = (id: string, name: string) => {
+    setRecovery({ id, name })
+    setRecoveryTarget('')
+    setRecoveryResult('')
+  }
+
+  const issueRecovery = async () => {
+    if (!recovery) return
+    setRecoveryBusy(true)
+    try {
+      const result = await apiRequest<{ code: string; expiresAt: string; message: string }>(
+        `/employees/${recovery.id}/recovery-grant`,
+        { method: 'POST', body: JSON.stringify({ target: recoveryTarget.trim() }) },
+      )
+      setRecoveryResult(`${result.code} — works once, until ${new Date(result.expiresAt).toLocaleString()}. It is not shown again.`)
+      toast.success('Recovery code created')
+    } catch (e: any) {
+      toast.error(e?.message || 'Failed to create recovery code')
+    } finally {
+      setRecoveryBusy(false)
     }
   }
 
@@ -259,15 +313,20 @@ export default function ActiveEmployeesPage() {
                             <Pencil className="w-3 h-3 mr-1" />
                             Edit
                           </Button>
-                          <Button size="sm" variant="secondary" onClick={() => resetPassword(e._id, e.name)}>
+                          <Button size="sm" variant="secondary" onClick={() => openPasswordReset(e._id, e.name)}>
                             Reset Password
                           </Button>
                         </Can>
                       )}
                       {canResetDevice && (
-                        <Button size="sm" variant="secondary" onClick={() => resetDevice(e._id, e.name)}>
-                          Reset Device
-                        </Button>
+                        <>
+                          <Button size="sm" variant="secondary" onClick={() => resetDevice(e._id, e.name)}>
+                            Reset Device
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => openRecovery(e._id, e.name)}>
+                            Recovery code
+                          </Button>
+                        </>
                       )}
                       {canDeactivate && (
                         <Button size="sm" variant="outline" className="text-amber-700 border-amber-300" onClick={() => setOffboarding({ id: e._id, name: e.name, status: '', checklist: [] })}>
@@ -322,6 +381,61 @@ export default function ActiveEmployeesPage() {
         </div>
       )}
 
+      <Dialog open={Boolean(passwordReset)} onOpenChange={(open) => !open && !passwordBusy && setPasswordReset(null)}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>Reset password for {passwordReset?.name}</DialogTitle>
+            <DialogDescription>
+              Enter the new password. The employee signs in with their company number and this password. Their data and phone stay unchanged.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="New password (min 6 characters)"
+          />
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') void resetPassword() }}
+            placeholder="Confirm new password"
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPasswordReset(null)} disabled={passwordBusy}>Cancel</Button>
+            <Button onClick={() => void resetPassword()} disabled={passwordBusy || !newPassword.trim() || !confirmPassword.trim()}>
+              {passwordBusy ? 'Resetting…' : 'Reset'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(recovery)} onOpenChange={(open) => !open && setRecovery(null)}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>Recovery code for {recovery?.name}</DialogTitle>
+            <DialogDescription>
+              Enter the phone ID (android- or ios-) or the installation code shown on that phone.
+              The code works once, for 15 minutes, and only for that phone.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            value={recoveryTarget}
+            onChange={(e) => setRecoveryTarget(e.target.value)}
+            placeholder="Phone ID or installation code"
+          />
+          {recoveryResult ? <p className="text-sm font-medium text-neutral-900">{recoveryResult}</p> : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRecovery(null)}>Close</Button>
+            <Button onClick={() => void issueRecovery()} disabled={recoveryBusy || !recoveryTarget.trim()}>
+              {recoveryBusy ? 'Creating…' : 'Create code'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={Boolean(offboarding)} onOpenChange={(open) => !open && setOffboarding(null)}>
         <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>

@@ -19,6 +19,7 @@ import { WebInput, WebButton, WebSelect, WebLabel } from '../../ui/WebPrimitives
 import { Card, CardTitle, Badge, InfoRow, ActionRow, EmptyState, SectionTitle, toneFor, type Tone } from '../../ui/Kit';
 import { navigateRoot } from '../../navigation/navigationRef';
 import { DueRenewalsCard, type DueRenewalRow } from '../../components/clients/DueRenewalsCard';
+import { RenewalBucketsCard } from '../../components/clients/RenewalBucketsCard';
 import { ContractEditor } from '../../components/clients/ContractEditor';
 import {
   followUpLineError,
@@ -225,6 +226,7 @@ export default function LeadsRenewalListScreen() {
   const [schoolQuery, setSchoolQuery] = useState('');
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchResults, setSearchResults] = useState<DcOrderRow[]>([]);
+  const [openingSchoolId, setOpeningSchoolId] = useState('');
   const [selectedSchool, setSelectedSchool] = useState<DcOrderRow | null>(null);
   const [schoolDetailLoading, setSchoolDetailLoading] = useState(false);
   const [renewContactPerson, setRenewContactPerson] = useState('');
@@ -339,29 +341,25 @@ export default function LeadsRenewalListScreen() {
     return () => clearTimeout(timer);
   }, [schoolQuery, runSchoolSearch]);
 
-  const selectSchool = async (row: DcOrderRow) => {
+  const openSchoolOnLeadPage = async (row: DcOrderRow) => {
     setSearchResults([]);
     setSchoolQuery(row.school_name || '');
-    setSelectedSchool(row);
-    setRenewProducts(buildRenewProductsFromSchool(row));
-    setRenewContactPerson(row.contact_person || '');
-    setRenewContactMobile(row.contact_mobile || '');
-    setSchoolDetailLoading(true);
+    setOpeningSchoolId(row._id);
     try {
-      const full = await apiService.get(`/dc-orders/${row._id}`);
-      if (full?._id) {
-        const merged = { ...row, ...full, products: full.products || row.products };
-        setSelectedSchool(merged);
-        setRenewProducts(buildRenewProductsFromSchool(merged));
-        setRenewContactPerson(full.contact_person || row.contact_person || '');
-        setRenewContactMobile(full.contact_mobile || row.contact_mobile || '');
+      const res = await apiService.post('/leads/renewal/start', { school_id: row._id });
+      const leadId = String(res?.lead?._id || '');
+      if (!leadId) throw new Error('Renewal lead was not created.');
+      if (!navigateRoot('LeadFollowup', { leadId, open: '1' })) {
+        Alert.alert('Lead ready', 'Open Follow-up Leads to continue this renewal.');
       }
-    } catch {
-      Alert.alert('Note', 'Could not load full school record; using search summary.');
+    } catch (e: any) {
+      Alert.alert('Error', e?.response?.data?.message || e?.message || 'Could not open renewal on Lead page.');
     } finally {
-      setSchoolDetailLoading(false);
+      setOpeningSchoolId('');
     }
   };
+
+  const selectSchool = openSchoolOnLeadPage;
 
   const updateRenewProduct = (
     i: number,
@@ -575,8 +573,8 @@ export default function LeadsRenewalListScreen() {
 
   return (
     <ScreenShell
-      title="Renewal Leads"
-      subtitle="Existing schools only — search, minimal input, same pipeline as follow-ups"
+      title="Renewal"
+      subtitle="PO Dropped, DC Dropped, Ever Clients (Droppers), Clients for Renewal — select a school to open the Lead page"
       loading={loading}
       refreshing={refreshing}
       onRefresh={() => {
@@ -585,14 +583,35 @@ export default function LeadsRenewalListScreen() {
         loadLeads();
       }}
     >
-      <DueRenewalsCard
+      <RenewalBucketsCard
         refreshKey={dueRefreshKey}
-        onStartRenewal={(row: DueRenewalRow) => {
-          void selectSchool({ ...row, products: [] });
+        onSelectSchool={(_schoolId, leadId) => {
+          if (!navigateRoot('LeadFollowup', { leadId, open: '1' })) {
+            Alert.alert('Opened', 'Open Follow-up Leads to continue this renewal.');
+          }
         }}
       />
 
-      <PageSection title="Create renewal lead">
+      <DueRenewalsCard
+        refreshKey={dueRefreshKey}
+        onStartRenewal={async (row: DueRenewalRow) => {
+          try {
+            const res = await apiService.post('/leads/renewal/start', { school_id: row._id });
+            const leadId = String(res?.lead?._id || '');
+            if (!leadId) throw new Error('Renewal lead was not created.');
+            if (!navigateRoot('LeadFollowup', { leadId, open: '1' })) {
+              Alert.alert('Lead ready', 'Open Follow-up Leads to continue this renewal.');
+            }
+          } catch (e: any) {
+            Alert.alert('Error', e?.response?.data?.message || e?.message || 'Could not open renewal.');
+          }
+        }}
+      />
+
+      <PageSection title="Search school to renew">
+        <Text style={styles.hint}>
+          Pick a school to open the Lead page. Previous products use Renewal / Not Renewal; other products use Hot / Warm.
+        </Text>
         <WebLabel>Search school (name or code)</WebLabel>
         <WebInput
           placeholder="Type at least 2 characters…"
@@ -601,179 +620,24 @@ export default function LeadsRenewalListScreen() {
             setSchoolQuery(v);
             if (!v) setSelectedSchool(null);
           }}
+          editable
         />
         {searchLoading ? <Text style={styles.hint}>Searching…</Text> : null}
-        {!selectedSchool &&
-          searchResults.map((r) => (
-            <TouchableOpacity key={r._id} style={styles.searchHit} onPress={() => selectSchool(r)}>
-              <Text style={styles.searchName}>{r.school_name}</Text>
-              <Text style={styles.hint}>
-                Code: {schoolDisplayCode(r)} · {r.zone || '—'} · {r.contact_mobile || '—'}
-              </Text>
-            </TouchableOpacity>
-          ))}
-
-        {selectedSchool ? (
-          <View style={styles.selectedBox}>
-            <Text style={styles.selectedTitle}>Selected school</Text>
-            {schoolDetailLoading ? <Text style={styles.hint}>Loading full record…</Text> : null}
-            <InfoRow label="Name" value={selectedSchool.school_name} />
-            <InfoRow label="Code" value={schoolDisplayCode(selectedSchool)} />
-            <InfoRow label="Zone" value={optField(selectedSchool.zone)} />
-            <InfoRow label="Address" value={optField(selectedSchool.address)} />
-            <InfoRow label="Pincode" value={optField(selectedSchool.pincode)} />
-            <InfoRow label="City" value={optField(selectedSchool.city)} />
-            <InfoRow label="State" value={optField(selectedSchool.state)} />
-            <InfoRow label="Region" value={optField(selectedSchool.region)} />
-            <InfoRow label="Area" value={optField(selectedSchool.area)} />
-            <InfoRow label="Location" value={optField(selectedSchool.location)} />
-            <View style={{ marginTop: 6 }}>
-              <Text style={styles.detailLabel}>Contract:</Text>
-              <ContractEditor
-                key={`${selectedSchool._id}-${selectedSchool.contract_end || ''}`}
-                schoolId={selectedSchool._id}
-                contract={selectedSchool}
-                canEdit={isAdmin}
-                onSaved={(saved) => {
-                  setSelectedSchool((prev) => (prev ? ({ ...prev, ...saved } as DcOrderRow) : prev));
-                  setDueRefreshKey((key) => key + 1);
-                }}
-              />
-            </View>
-          </View>
-        ) : null}
-
-        <WebLabel>Contact person (editable)</WebLabel>
-        <WebInput
-          placeholder="Contact person"
-          value={renewContactPerson}
-          onChangeText={setRenewContactPerson}
-          editable={!!selectedSchool}
-        />
-        <WebLabel>Mobile (editable)</WebLabel>
-        <WebInput
-          value={renewContactMobile}
-          onChangeText={(text) => setRenewContactMobile(sanitizePhoneDigits(text))}
-          keyboardType="phone-pad"
-          maxLength={15}
-          placeholder="10 to 15 digits"
-          editable={!!selectedSchool}
-        />
-
-        <View style={styles.infoBanner}>
-          <Text style={styles.infoBannerText}>
-            Renewed / Cross-Sale: Strength, Price and Chance %. Not Renewed: reason.
-          </Text>
-        </View>
-
-        {selectedSchool && priorDcProducts.length > 0 ? (
-          <View style={styles.block}>
-            <Text style={styles.sectionLabel}>Previous DC products</Text>
-            <Text style={styles.hint}>Products the school took last year. Choose what is expected this year.</Text>
-            {renewProducts.map((row, i) =>
-              !row.isFromPreviousDc ? null : (
-                <View key={`prior-${i}`} style={styles.productRow}>
-                  <Text style={styles.productLabel}>
-                    {row.product_name}{' '}
-                    <Text style={styles.hint}>({row.term})</Text>
-                  </Text>
-                  <View style={styles.optionRow}>
-                    {RENEWAL_OPTIONS.map((o) => (
-                      <TouchableOpacity
-                        key={o.value}
-                        style={[styles.optionChip, row.option === o.value && styles.optionChipOn]}
-                        onPress={() => updateRenewProduct(i, 'option', o.value)}
-                        disabled={!selectedSchool}
-                      >
-                        <Text style={[styles.optionText, row.option === o.value && styles.optionTextOn]}>{o.label}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  {renderCreateLineFields(row, i)}
-                  <WebButton
-                    title="Remove"
-                    variant="outline"
-                    onPress={() => removeRenewProduct(i)}
-                    disabled={!selectedSchool}
-                  />
-                </View>
-              ),
-            )}
-          </View>
-        ) : null}
-
-        <View style={styles.block}>
-          <View style={styles.rowBetween}>
-            <Text style={styles.sectionLabel}>Additional products (Cross-Sale)</Text>
-            <WebButton
-              title="Add product"
-              variant="outline"
-              onPress={() => setRenewProducts((p) => [...p, emptyAdditionalLine()])}
-              disabled={!selectedSchool}
-            />
-          </View>
-          {renewProducts.map((row, i) =>
-            row.isFromPreviousDc ? null : (
-              <View key={`new-${i}`} style={styles.productRow}>
-                <WebSelect
-                  label="Product"
-                  value={row.product_name}
-                  onValueChange={(v) => updateRenewProduct(i, 'product_name', v)}
-                  items={productNames.map((n) => ({ label: n, value: n }))}
-                  placeholder="Product"
-                />
-                <WebSelect
-                  label="Term"
-                  value={row.term}
-                  onValueChange={(v) => updateRenewProduct(i, 'term', v)}
-                  items={TERMS}
-                />
-                {renderCreateLineFields(row, i)}
-                {additionalProducts.length > 1 || priorDcProducts.length > 0 ? (
-                  <WebButton
-                    title="Remove"
-                    variant="outline"
-                    onPress={() => removeRenewProduct(i)}
-                    disabled={!selectedSchool}
-                  />
-                ) : null}
-              </View>
-            ),
-          )}
-          {selectedSchool && additionalProducts.length === 0 && priorDcProducts.length > 0 ? (
-            <Text style={styles.hint}>Use Add product for a product the school did not take last year.</Text>
-          ) : null}
-        </View>
-
-        <WebLabel>Notes</WebLabel>
-        <WebInput
-          placeholder="Optional context for this renewal…"
-          value={renewRemarks}
-          onChangeText={setRenewRemarks}
-          multiline
-          style={{ minHeight: 60 }}
-          editable={!!selectedSchool}
-        />
-        <WebLabel>Recommendations</WebLabel>
-        <WebInput
-          placeholder="Renewal recommendations for this school…"
-          value={renewRecommendations}
-          onChangeText={setRenewRecommendations}
-          multiline
-          style={{ minHeight: 60 }}
-          editable={!!selectedSchool}
-        />
-        <WebButton
-          title={creatingRenewal ? 'Saving…' : 'Submit renewal lead'}
-          onPress={submitRenewalLead}
-          loading={creatingRenewal}
-          disabled={!selectedSchool || creatingRenewal}
-        />
-        <WebButton
-          title="New school? Use Add Lead"
-          variant="outline"
-          onPress={() => navigateRoot('LeadAdd')}
-        />
+        {openingSchoolId ? <Text style={styles.hint}>Opening Lead page…</Text> : null}
+        {searchResults.map((r) => (
+          <TouchableOpacity
+            key={r._id}
+            style={styles.searchHit}
+            disabled={!!openingSchoolId}
+            onPress={() => void openSchoolOnLeadPage(r)}
+          >
+            <Text style={styles.searchName}>{r.school_name}</Text>
+            <Text style={styles.hint}>
+              Code: {schoolDisplayCode(r)} · {r.zone || '—'} · {r.contact_mobile || '—'}
+            </Text>
+          </TouchableOpacity>
+        ))}
+        <WebButton title="New school? Use Add Lead" variant="outline" onPress={() => navigateRoot('LeadAdd')} />
       </PageSection>
 
       <SectionTitle>{`Active leads (${leads.length})`}</SectionTitle>

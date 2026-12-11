@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
 import { apiService } from '../services/api';
+import { lockedLabel } from '../lib/payableTravel';
 import { getCurrentLocation } from '../services/location';
 import { colors } from '../theme/colors';
 import { Badge } from '../ui/Kit';
@@ -73,17 +74,23 @@ function lastValues(history: VisitRecord[]) {
 /**
  * School visit update after check-in: purpose + remarks, the school's progress fields (all optional),
  * final remarks, then Submit — which also checks out of the school.
+ * Follow-up Leads: purpose of visit (and Training) are hidden; purpose is stored as "Follow-up".
  */
 export default function SchoolVisitForm({
   visitId,
   schoolName,
   history,
   onDone,
+  inboundLeg,
+  forFollowUpLead = false,
 }: {
   visitId: string;
   schoolName: string;
   history: VisitRecord[];
   onDone: () => Promise<void> | void;
+  inboundLeg?: import('../lib/payableTravel').RouteLeg;
+  /** Follow-up Leads: hide Purpose of visit and Training; keep School update + submit flow. */
+  forFollowUpLead?: boolean;
 }) {
   const [f, setF] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -95,16 +102,16 @@ export default function SchoolVisitForm({
     setSaving(true);
     try {
       const here = await getCurrentLocation();
-      await apiService.put(`/field-day/visits/${visitId}/submit`, {
+      const saved = await apiService.put(`/field-day/visits/${visitId}/submit`, {
         details: {
-          purpose: f.purpose,
-          remarks: f.remarks,
+          purpose: forFollowUpLead ? 'Follow-up' : f.purpose,
+          remarks: forFollowUpLead ? undefined : f.remarks,
           booksDistributed: f.booksDistributed,
           booksVerified: f.booksVerified,
           booksVerifiedDetails: f.booksVerifiedDetails,
           programStarted: f.programStarted,
-          trainingStatus: f.trainingStatus,
-          trainingDetails: f.trainingDetails,
+          trainingStatus: forFollowUpLead ? undefined : f.trainingStatus,
+          trainingDetails: forFollowUpLead ? undefined : f.trainingDetails,
           pagesCompleted: f.pagesCompleted,
           finalRemarks: f.finalRemarks,
         },
@@ -114,7 +121,7 @@ export default function SchoolVisitForm({
         acceptInvalid,
       });
       setF({});
-      Alert.alert('Visit submitted', `Your visit to ${schoolName} is saved and you are checked out.`);
+      Alert.alert('Visit submitted', saved.inboundLeg ? lockedLabel(saved.inboundLeg) : `Your visit to ${schoolName} is saved and you are checked out.`);
       await onDone();
     } catch (e: any) {
       const message = e?.response?.data?.message || e?.message || 'Could not submit. Try again.';
@@ -132,17 +139,22 @@ export default function SchoolVisitForm({
   };
 
   const submit = () => {
-    if (!f.purpose) return Alert.alert('Purpose needed', 'Choose the purpose of the visit.');
+    if (!forFollowUpLead && !f.purpose) return Alert.alert('Purpose needed', 'Choose the purpose of the visit.');
     void send(false);
   };
 
   return (
     <View>
-      <Text style={styles.step}>Purpose of visit *</Text>
-      <Chips options={VISIT_PURPOSES} value={f.purpose} onPick={(v) => toggle('purpose', v)} />
-      <Field label="Remarks" value={f.remarks} onChange={(v) => set('remarks', v)} placeholder="Purpose or other details" multiline />
+      {inboundLeg ? <Text>{lockedLabel(inboundLeg)}</Text> : null}
+      {!forFollowUpLead ? (
+        <>
+          <Text style={styles.step}>Purpose of visit *</Text>
+          <Chips options={VISIT_PURPOSES} value={f.purpose} onPick={(v) => toggle('purpose', v)} />
+          <Field label="Remarks" value={f.remarks} onChange={(v) => set('remarks', v)} placeholder="Purpose or other details" multiline />
+        </>
+      ) : null}
 
-      <Text style={[styles.step, { marginTop: 14 }]}>School update (fill what applies)</Text>
+      <Text style={[styles.step, { marginTop: forFollowUpLead ? 0 : 14 }]}>School update (fill what applies)</Text>
 
       <Field label="Books distributed" value={f.booksDistributed} onChange={(v) => set('booksDistributed', v.replace(/[^0-9]/g, ''))} placeholder="Number of books" numeric last={last.booksDistributed} />
 
@@ -154,9 +166,13 @@ export default function SchoolVisitForm({
       <Chips options={YES_NO} value={f.programStarted} onPick={(v) => toggle('programStarted', v)} />
       {last.programStarted ? <Last item={last.programStarted} /> : null}
 
-      <Text style={styles.label}>Training</Text>
-      <Chips options={TRAINING_STATUS} value={f.trainingStatus} onPick={(v) => toggle('trainingStatus', v)} />
-      <Field value={f.trainingDetails} onChange={(v) => set('trainingDetails', v)} placeholder="Training details (topic, teachers trained…)" last={last.trainingStatus} />
+      {!forFollowUpLead ? (
+        <>
+          <Text style={styles.label}>Training</Text>
+          <Chips options={TRAINING_STATUS} value={f.trainingStatus} onPick={(v) => toggle('trainingStatus', v)} />
+          <Field value={f.trainingDetails} onChange={(v) => set('trainingDetails', v)} placeholder="Training details (topic, teachers trained…)" last={last.trainingStatus} />
+        </>
+      ) : null}
 
       <Field label="Pages completed" value={f.pagesCompleted} onChange={(v) => set('pagesCompleted', v.replace(/[^0-9]/g, ''))} placeholder="Pages completed in the program" numeric last={last.pagesCompleted} />
 
