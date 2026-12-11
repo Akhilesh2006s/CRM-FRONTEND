@@ -1,36 +1,31 @@
 import axios from 'axios';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Platform } from 'react-native';
+import { readStoredToken } from './sessionStorage';
 
 /** Same production host as `navbar-landing/lib/api.ts` */
 export const PROD_API_URL = 'https://api.vedutech.com/api';
 
 const LOCAL_API_URL = 'http://localhost:5001/api';
 
-const getDevHostFromExpo = (): string | null => {
-  try {
-    const Constants = require('expo-constants').default;
-    const manifest = Constants.expoConfig ?? Constants.manifest ?? Constants.manifest2;
-    const hostUri = manifest?.hostUri ?? manifest?.extra?.expoGo?.debuggerHost;
-    const debuggerHost = Constants.expoConfig?.hostUri ?? Constants.manifest?.debuggerHost ?? hostUri;
-    if (debuggerHost && typeof debuggerHost === 'string') {
-      const host = debuggerHost.split(':')[0];
-      if (host && host !== 'localhost' && host !== '127.0.0.1') return host;
-    }
-    if (hostUri && typeof hostUri === 'string') {
-      const host = hostUri.split(':')[0]?.replace(/^\/+/, '');
-      if (host && host !== 'localhost' && host !== '127.0.0.1') return host;
-    }
-  } catch (_) {}
-  return null;
-};
-
-/** Local backend only when `EXPO_PUBLIC_USE_PRODUCTION=false` in `.env` */
 export function useLocalBackend(): boolean {
-  return (
-    typeof process !== 'undefined' &&
-    process.env?.EXPO_PUBLIC_USE_PRODUCTION === 'false'
-  );
+  return process.env.EXPO_PUBLIC_USE_PRODUCTION === 'false';
+}
+
+function localApiUrl(value: string | undefined): string {
+  // Require an unambiguous loopback or private LAN destination in explicit local mode.
+  const match = /^(https?:\/\/(localhost|\[::1\]|(?:\d{1,3}\.){3}\d{1,3})(?::(\d{1,5}))?)(?:\/api)?\/?$/i.exec(value?.trim() ?? '');
+  if (match) {
+    const [, origin, hostname, port] = match;
+    const octets = hostname.split('.').map(Number);
+    const [first, second] = octets;
+    const privateIp = octets.join('.') === hostname && octets.every((octet) => octet >= 0 && octet <= 255) &&
+      (first === 127 || first === 10 || (first === 172 && second >= 16 && second <= 31) ||
+        (first === 192 && second === 168));
+    if ((!port || (Number(port) > 0 && Number(port) <= 65535)) &&
+      (hostname.toLowerCase() === 'localhost' || hostname === '[::1]' || privateIp)) {
+      return `${origin}/api`;
+    }
+  }
+  throw new Error('Local API testing requires EXPO_PUBLIC_API_URL with a valid HTTP(S) loopback or private IPv4 address.');
 }
 
 function isLocalhostWeb() {
@@ -46,37 +41,25 @@ function isLocalhostWeb() {
 /**
  * API base URL (includes `/api` suffix).
  * Default: production Railway (same as web). Override with `EXPO_PUBLIC_API_URL`.
- * Local dev: set `EXPO_PUBLIC_USE_PRODUCTION=false` in `mobile-view/.env`.
+ * Explicit local dev requires `EXPO_PUBLIC_USE_PRODUCTION=false` and a local API URL.
  * Expo web on localhost uses the local backend so Cursor/browser login is not blocked by CORS.
  */
 export const getApiUrl = (): string => {
+  const envUrl = process.env.EXPO_PUBLIC_API_URL;
+  if (useLocalBackend()) {
+    return localApiUrl(envUrl);
+  }
+
   if (isLocalhostWeb()) {
     return LOCAL_API_URL;
   }
 
-  const envUrl =
-    typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL;
   if (envUrl) {
     const url = String(envUrl).trim().replace(/\/$/, '');
     return url.includes('/api') ? url : `${url}/api`;
   }
 
-  if (!useLocalBackend()) {
-    return PROD_API_URL;
-  }
-
-  const isWeb =
-    Platform.OS === 'web' ||
-    (typeof window !== 'undefined' && typeof document !== 'undefined');
-  if (isWeb) {
-    return LOCAL_API_URL;
-  }
-
-  const envIp = typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_IP;
-  const ip = envIp || getDevHostFromExpo();
-  if (ip) return `http://${ip}:5001/api`;
-
-  return LOCAL_API_URL;
+  return PROD_API_URL;
 };
 
 const API_BASE_URL = getApiUrl();
@@ -88,17 +71,28 @@ export const DEV_API_URL = API_BASE_URL;
  * One login = one phone: when Admin resets the device or the login moves to a new phone,
  * the server answers DEVICE_SIGNED_OUT and this phone is logged out (AuthContext sets the handler).
  */
-let onDeviceSignedOut: ((message: string) => void) | null = null;
-export function setDeviceSignedOutHandler(handler: ((message: string) => void) | null) {
+let onDeviceSignedOut: ((message: string, authorization?: string) => void) | null = null;
+export function setDeviceSignedOutHandler(handler: ((message: string, authorization?: string) => void) | null) {
   onDeviceSignedOut = handler;
 }
 axios.interceptors.response.use(undefined, (error) => {
   const data = error?.response?.data;
   if (error?.response?.status === 401 && data?.code === 'DEVICE_SIGNED_OUT' && onDeviceSignedOut) {
-    onDeviceSignedOut(String(data.message || 'You were signed out on this phone.'));
+    onDeviceSignedOut(
+      String(data.message || 'You were signed out on this phone.'),
+      error.config?.headers?.Authorization,
+    );
   }
   return Promise.reject(error);
 });
+
+function withApiMessage(error: any, message: string) {
+  return Object.assign(new Error(message), {
+    response: error.response,
+    status: error.response?.status ?? error.status,
+    code: error.response?.data?.code ?? error.code,
+  });
+}
 
 class ApiService {
   private baseURL: string;
@@ -122,7 +116,7 @@ class ApiService {
     }
 
     if (!this.token) {
-      const storedToken = await AsyncStorage.getItem('authToken');
+      const storedToken = await readStoredToken();
       if (storedToken) {
         headers.Authorization = `Bearer ${storedToken}`;
       }
@@ -148,6 +142,7 @@ class ApiService {
       });
       return response.data;
     } catch (error: any) {
+      if (error.response) throw error;
       // The server was reached but did not answer in time: not a connection problem.
       if (error.code === 'ECONNABORTED' && error.message?.includes('timeout')) {
         throw new Error('The server is taking too long to respond. Pull down to try again.');
@@ -174,15 +169,16 @@ class ApiService {
       return response.data;
     } catch (error: any) {
       if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
+        throw withApiMessage(error, error.response.data.message);
       }
+      if (error.response) throw error;
       if (
         error.code === 'ECONNREFUSED' ||
         error.code === 'ETIMEDOUT' ||
         error.message?.includes('Network Error') ||
         error.message?.includes('timeout')
       ) {
-        throw new Error(this.connectionErrorHint());
+        error.message = this.connectionErrorHint();
       }
       throw error;
     }
@@ -198,21 +194,19 @@ class ApiService {
       return response.data;
     } catch (error: any) {
       if (error.response?.data?.message) {
-        throw new Error(error.response.data.message);
+        throw withApiMessage(error, error.response.data.message);
       }
-      if (error.response?.status) {
-        throw new Error(
-          error.response?.data?.error ||
-            `Request failed with status code ${error.response.status}`
-        );
+      if (error.response?.data?.error) {
+        throw withApiMessage(error, error.response.data.error);
       }
+      if (error.response) throw error;
       if (
         error.code === 'ECONNREFUSED' ||
         error.code === 'ETIMEDOUT' ||
         error.message?.includes('Network Error') ||
         error.message?.includes('timeout')
       ) {
-        throw new Error(this.connectionErrorHint());
+        error.message = this.connectionErrorHint();
       }
       throw error;
     }

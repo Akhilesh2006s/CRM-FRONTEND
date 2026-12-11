@@ -17,6 +17,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { apiRequest } from '@/lib/api'
 import { getCurrentUser } from '@/lib/auth'
 import { toast } from 'sonner'
+import { TemporaryPasswordDialog } from '@/components/auth/TemporaryPasswordDialog'
 import {
   filterTagOptions,
   getTaggingSectionLabel,
@@ -207,6 +208,8 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
     [tagOptions, form.role]
   )
   const [submitting, setSubmitting] = useState(false)
+  const [issuedPassword, setIssuedPassword] = useState('')
+  const [afterPasswordPath, setAfterPasswordPath] = useState('/dashboard/employees/active')
   const [error, setError] = useState<string | null>(null)
   const [mobileError, setMobileError] = useState<string | null>(null)
   const [phoneError, setPhoneError] = useState<string | null>(null)
@@ -989,8 +992,8 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
       if (form.role === 'Manager' && productId) {
         payload.assignedProductIds = [productId]
       }
+      delete payload.password
       if (isEdit) {
-        delete payload.password
         if (!form.empCode.trim()) delete payload.empCode
         if (form.hasEmployeeRelationship === null) {
           delete payload.hasEmployeeRelationship
@@ -1017,20 +1020,25 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
         else router.push('/dashboard/employees/active')
         return
       }
-      await apiRequest('/employees/create', {
+      const created = await apiRequest<{ temporaryPassword?: string }>('/employees/create', {
         method: 'POST',
         body: JSON.stringify(payload),
       })
+      let next = '/dashboard/employees/verification'
       if (getCurrentUser()?.role === 'Super Admin') {
         toast.success('Employee added.')
-        router.push('/dashboard/employees/active')
+        next = '/dashboard/employees/active'
       } else if (getCurrentUser()?.role === 'HR Executive' || getCurrentUser()?.role === 'HR Manager') {
         toast.success('Employee saved. Their Vertical Head will complete background verification before HR final approval.')
-        router.push('/dashboard/employees/verification')
       } else {
         toast.success('Employee saved. The Vertical Head must approve before HR final approval.')
-        router.push('/dashboard/employees/verification')
       }
+      if (created?.temporaryPassword) {
+        setAfterPasswordPath(next)
+        setIssuedPassword(created.temporaryPassword)
+        return
+      }
+      router.push(next)
     } catch (err: any) {
       setError(err?.message || (isEdit ? 'Failed to update employee' : 'Failed to create employee'))
     } finally {
@@ -1745,10 +1753,7 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
             )}
           </div>
           {!isEdit && (
-            <div>
-              <Label>Password *</Label>
-              <Input className="bg-white text-neutral-900" type="password" name="password" value={form.password} onChange={onChange} required />
-            </div>
+            <p className="text-sm text-neutral-600">A temporary password is created on the server and shown once after saving.</p>
           )}
           {!roleUsesZones(form.role) ? null : isSingleZoneRole(form.role) ? (
             <div>
@@ -2050,6 +2055,14 @@ export function EmployeeForm({ mode = 'create', employeeId }: EmployeeFormProps)
           </div>
         </form>
       </Card>
+      <TemporaryPasswordDialog
+        password={issuedPassword}
+        title="Temporary password"
+        onClose={() => {
+          setIssuedPassword('')
+          router.push(afterPasswordPath)
+        }}
+      />
     </div>
   )
 }

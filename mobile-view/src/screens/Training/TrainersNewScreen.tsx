@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Alert } from 'react-native';
 import { colors } from '../../theme/colors';
 import { apiService } from '../../services/api';
 import { phoneDigitsError, sanitizePhoneDigits } from '../../utils/phone';
@@ -116,7 +116,10 @@ export default function TrainersNewScreen({ navigation }: any) {
     }
     setSubmitting(true);
     try {
-      await apiService.post('/trainers/create', form);
+      const created = await apiService.post('/trainers/create', form);
+      if (created?.temporaryPassword) {
+        Alert.alert('Temporary password', `Copy this now. It will not be shown again and expires in 24 hours.\n\n${created.temporaryPassword}`);
+      }
       setSuccessMessage('Trainer created successfully.');
       setForm({
         name: '',

@@ -4,6 +4,7 @@ import { colors, radii, spacing } from '../../theme/colors';
 import ScreenShell from '../../ui/ScreenShell';
 import { EmptyState } from '../../ui/Kit';
 import { WebInput, WebButton } from '../../ui/WebPrimitives';
+import { frozenTravelLines, type FrozenTravel } from '../../lib/payableTravel';
 import MessageBanner from '../../components/MessageBanner';
 import { apiService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -20,6 +21,7 @@ import {
 } from '../../lib/expenseApproval';
 
 type Expense = ApprovalExpense & {
+  payableTravel?: FrozenTravel;
   _id: string;
   title: string;
   amount: number;
@@ -111,7 +113,7 @@ export default function ExpenseManagerUpdateScreen({ navigation, route }: any) {
       const initial: Record<string, ItemForm> = {};
       list.forEach((exp) => {
         const start = expenseStage(exp) === 'finance' ? firstLevelAmount(exp) ?? claimedAmount(exp) : claimedAmount(exp);
-        initial[exp._id] = { decision: 'approve', approvedAmount: String(start), remarks: '' };
+        initial[exp._id] = { decision: 'approve', approvedAmount: String(exp.payableTravel?.amount ?? start), remarks: '' };
       });
       setForms(initial);
       if (list.length > 0) {
@@ -344,10 +346,11 @@ export default function ExpenseManagerUpdateScreen({ navigation, route }: any) {
               </View>
 
               <Text style={styles.filterLabel}>{stage === 'finance' ? 'Final Amount' : 'Approved Amount'}</Text>
+              {exp.payableTravel && frozenTravelLines(exp.payableTravel).map((line, i) => <Text key={i}>{line}</Text>)}
               <WebInput
                 value={form?.approvedAmount ?? ''}
                 onChangeText={(t) => setForm(exp._id, { approvedAmount: t })}
-                editable={!rejecting}
+                editable={!rejecting && !exp.payableTravel}
                 keyboardType="decimal-pad"
                 placeholder={stage === 'finance' ? 'Final Amount' : 'Approved Amount'}
                 style={[rejecting && styles.inputDisabled, edited && styles.inputEdited]}

@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { apiRequest } from '@/lib/api'
 import { getCurrentUser } from '@/lib/auth'
 import { toast } from 'sonner'
@@ -42,6 +43,7 @@ export default function ActiveTrainersPage() {
   const [sortBy, setSortBy] = useState<'name' | 'zone' | 'type'>('name')
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc')
   const [loading, setLoading] = useState(true)
+  const [issuedPassword, setIssuedPassword] = useState('')
   const [zones, setZones] = useState<string[]>([])
   
   const currentUser = getCurrentUser()
@@ -95,10 +97,12 @@ export default function ActiveTrainersPage() {
   }, [items, sortBy, sortOrder, filters.product])
 
   const resetPassword = async (id: string) => {
-    if (!confirm('Reset password to Password123?')) return
+    if (!confirm('Create a new temporary password? The phone stays linked. The password is shown once.')) return
     try {
-      await apiRequest(`/trainers/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({}) })
-      toast.success('Password reset to Password123')
+      const data = await apiRequest<{ temporaryPassword?: string }>(`/trainers/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({}) })
+      const temporaryPassword = data?.temporaryPassword || ''
+      if (!temporaryPassword) throw new Error('No temporary password was returned')
+      setIssuedPassword(temporaryPassword)
     } catch (e: any) {
       toast.error(e?.message || 'Failed to reset password')
     }
@@ -238,6 +242,20 @@ export default function ActiveTrainersPage() {
           Showing {sortedItems.length} of {items.length} trainers
         </div>
       )}
+      <Dialog open={Boolean(issuedPassword)} onOpenChange={(open) => !open && setIssuedPassword('')}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>Temporary password</DialogTitle>
+            <DialogDescription>
+              Copy it now. It is not stored or shown again, and it expires in 24 hours. The trainer must choose a new password at the next sign-in. The phone stays linked.
+            </DialogDescription>
+          </DialogHeader>
+          <Input readOnly value={issuedPassword} onFocus={(e) => e.currentTarget.select()} />
+          <DialogFooter>
+            <Button onClick={() => setIssuedPassword('')}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

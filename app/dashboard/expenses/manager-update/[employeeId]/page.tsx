@@ -1,4 +1,5 @@
 'use client'
+import { frozenTravelLines, type FrozenTravel } from '@/mobile-view/src/lib/payableTravel'
 
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useParams } from 'next/navigation'
@@ -24,6 +25,7 @@ import { toast } from 'sonner'
 import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown } from 'lucide-react'
 
 type Expense = ApprovalExpense & {
+  payableTravel?: FrozenTravel
   _id: string
   title: string
   amount: number
@@ -130,7 +132,7 @@ export default function ManagerExpenseUpdatePage() {
       const initial: Record<string, ItemForm> = {}
       data.forEach((exp) => {
         const start = expenseStage(exp) === 'finance' ? firstLevelAmount(exp) ?? claimedAmount(exp) : claimedAmount(exp)
-        initial[exp._id] = { decision: 'approve', approvedAmount: String(start), remarks: '' }
+        initial[exp._id] = { decision: 'approve', approvedAmount: String(exp.payableTravel?.amount ?? start), remarks: '' }
       })
       setForms(initial)
 
@@ -479,10 +481,12 @@ export default function ManagerExpenseUpdatePage() {
                             value={form?.approvedAmount ?? ''}
                             onChange={(e) => setForm(expense._id, { approvedAmount: e.target.value })}
                             disabled={rejecting}
+                            readOnly={!!expense.payableTravel}
                             className={`w-32 bg-white text-sm font-medium ${edited ? 'border-orange-400 text-orange-700' : ''}`}
                             placeholder={stage === 'finance' ? 'Final Amount' : 'Approved Amount'}
                             aria-label={`Approval amount for item ${itemId(expense)}`}
                           />
+                          {expense.payableTravel && frozenTravelLines(expense.payableTravel).map((line, i) => <p key={i} className="text-xs">{line}</p>)}
                         </TableCell>
                         <TableCell className="min-w-[180px] max-w-xs">
                           <Textarea

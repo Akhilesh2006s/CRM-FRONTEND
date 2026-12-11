@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, View, Text, StyleSheet, TouchableOpacity, TextInput, ActivityIndicator } from 'react-native';
 import { apiService } from '../services/api';
+import { lockedLabel } from '../lib/payableTravel';
 import { getCurrentLocation } from '../services/location';
 import { colors } from '../theme/colors';
 import { Badge } from '../ui/Kit';
@@ -79,11 +80,13 @@ export default function SchoolVisitForm({
   schoolName,
   history,
   onDone,
+  inboundLeg,
 }: {
   visitId: string;
   schoolName: string;
   history: VisitRecord[];
   onDone: () => Promise<void> | void;
+  inboundLeg?: import('../lib/payableTravel').RouteLeg;
 }) {
   const [f, setF] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -95,7 +98,7 @@ export default function SchoolVisitForm({
     setSaving(true);
     try {
       const here = await getCurrentLocation();
-      await apiService.put(`/field-day/visits/${visitId}/submit`, {
+      const saved = await apiService.put(`/field-day/visits/${visitId}/submit`, {
         details: {
           purpose: f.purpose,
           remarks: f.remarks,
@@ -114,7 +117,7 @@ export default function SchoolVisitForm({
         acceptInvalid,
       });
       setF({});
-      Alert.alert('Visit submitted', `Your visit to ${schoolName} is saved and you are checked out.`);
+      Alert.alert('Visit submitted', saved.inboundLeg ? lockedLabel(saved.inboundLeg) : `Your visit to ${schoolName} is saved and you are checked out.`);
       await onDone();
     } catch (e: any) {
       const message = e?.response?.data?.message || e?.message || 'Could not submit. Try again.';
@@ -138,6 +141,7 @@ export default function SchoolVisitForm({
 
   return (
     <View>
+      {inboundLeg ? <Text>{lockedLabel(inboundLeg)}</Text> : null}
       <Text style={styles.step}>Purpose of visit *</Text>
       <Chips options={VISIT_PURPOSES} value={f.purpose} onPick={(v) => toggle('purpose', v)} />
       <Field label="Remarks" value={f.remarks} onChange={(v) => set('remarks', v)} placeholder="Purpose or other details" multiline />

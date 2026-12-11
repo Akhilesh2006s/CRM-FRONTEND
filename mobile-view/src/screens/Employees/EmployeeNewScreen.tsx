@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Platform, Alert } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../../theme/colors';
@@ -628,7 +628,7 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
         yearlySalary: ctc,
         monthlyTakeHome: takeHome,
         ...bankDetailsPayload(form),
-        password: form.password.trim() || undefined,
+        password: undefined,
         empCode: form.empCode.trim() || undefined,
       };
       if (form.role !== 'Executive') delete payload.cluster;
@@ -645,8 +645,8 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
         delete payload.trainerProducts;
         delete payload.verticalManagerId;
       }
+      delete payload.password;
       if (isEdit) {
-        delete payload.password;
         if (!form.empCode.trim()) delete payload.empCode;
         if (form.hasEmployeeRelationship === null) {
           delete payload.hasEmployeeRelationship;
@@ -668,7 +668,10 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
         scrollRef.current?.scrollTo({ y: 0, animated: true });
         return;
       }
-      await apiService.post('/employees/create', payload);
+      const created = await apiService.post('/employees/create', payload);
+      if (created?.temporaryPassword) {
+        Alert.alert('Temporary password', `Copy this now. It will not be shown again and expires in 24 hours.\n\n${created.temporaryPassword}`);
+      }
       const role = user?.role;
       setSuccessMessage(
         role === 'Super Admin'
@@ -976,7 +979,7 @@ export default function EmployeeNewScreen({ navigation, route }: any) {
             </View>
           ) : null}
           {!isEdit ? (
-            <FormField label="Password" value={form.password} onChangeText={(t: string) => setForm((f) => ({ ...f, password: t }))} placeholder="Default password if left blank" secureTextEntry />
+            <Text style={{ color: '#666', fontSize: 13 }}>A temporary password is created on the server and shown once after saving.</Text>
           ) : null}
 
           {!usesZones ? null : singleZone ? (

@@ -378,7 +378,7 @@ export default function SchoolHub({
                 <SchoolVisitActions day={fieldDay.day} reload={refresh} school={{ schoolName, schoolCode: code, leadId }} formShown />
               </>
             )}
-            {openHere ? <SchoolVisitForm visitId={openHere._id} schoolName={schoolName} history={history} onDone={refresh} /> : null}
+            {openHere ? <SchoolVisitForm visitId={openHere._id} schoolName={schoolName} inboundLeg={openHere.inboundLeg} history={history} onDone={refresh} /> : null}
             <Text style={[styles.sectionTitle, { marginTop: 18 }]}>Visit history ({history.length})</Text>
             <VisitHistory history={history} />
             {data.visits?.length ? (

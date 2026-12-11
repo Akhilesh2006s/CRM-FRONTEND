@@ -510,16 +510,21 @@ function AppNavigator() {
   }, [user]);
 
   // Camera, location and notifications are asked right after login, not in the middle of a check-in.
-  const userId = (user as { _id?: string } | null)?._id;
+  const userId = (user as { _id?: string; mustChangePassword?: boolean } | null)?._id;
+  const mustChangePassword = user?.mustChangePassword === true;
   useEffect(() => {
-    if (userId) void askAppPermissions();
-  }, [userId]);
+    if (userId && !mustChangePassword) void askAppPermissions();
+  }, [userId, mustChangePassword]);
 
   return (
     <View style={{ flex: 1 }}>
       <NavigationContainer ref={rootNavigationRef}>
         <StatusBar style="dark" />
-        {user ? <TermsGate><CheckInGate><AuthenticatedStack /></CheckInGate></TermsGate> : <AuthStack />}
+        {user?.mustChangePassword ? (
+          <Stack.Navigator screenOptions={{ headerShown: false }}>
+            <Stack.Screen name="SettingsPassword" component={SettingsPasswordScreen} />
+          </Stack.Navigator>
+        ) : user ? <TermsGate><CheckInGate><AuthenticatedStack /></CheckInGate></TermsGate> : <AuthStack />}
       </NavigationContainer>
       {loading && !user ? (
         <View

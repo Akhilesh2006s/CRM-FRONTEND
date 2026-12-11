@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
+import { TemporaryPasswordDialog } from '@/components/auth/TemporaryPasswordDialog'
 import { apiRequest } from '@/lib/api'
 import { INDIAN_STATES } from '@/lib/indianStatesCities'
 import { useProducts } from '@/hooks/useProducts'
@@ -46,6 +47,7 @@ export default function AddTrainerPage() {
   const [zoneManagerName, setZoneManagerName] = useState('')
   const [zoneManagerByName, setZoneManagerByName] = useState<Record<string, string>>({})
   const [submitting, setSubmitting] = useState(false)
+  const [issuedPassword, setIssuedPassword] = useState('')
   const [mobileError, setMobileError] = useState<string | null>(null)
   const [emailError, setEmailError] = useState<string | null>(null)
   const [zoneError, setZoneError] = useState<string | null>(null)
@@ -185,7 +187,7 @@ export default function AddTrainerPage() {
     }
     setSubmitting(true)
     try {
-      await apiRequest('/trainers/create', {
+      const created = await apiRequest<{ temporaryPassword?: string }>('/trainers/create', {
         method: 'POST',
         body: JSON.stringify({
           ...form,
@@ -195,6 +197,10 @@ export default function AddTrainerPage() {
         }),
       })
       toast.success('Trainer created successfully!')
+      if (created?.temporaryPassword) {
+        setIssuedPassword(created.temporaryPassword)
+        return
+      }
       router.push('/dashboard/training/trainers/active')
     } catch (e: any) {
       const msg = e?.message || 'Failed to create trainer'
@@ -454,6 +460,14 @@ export default function AddTrainerPage() {
           </div>
         </form>
       </Card>
+      <TemporaryPasswordDialog
+        password={issuedPassword}
+        title="Temporary password"
+        onClose={() => {
+          setIssuedPassword('')
+          router.push('/dashboard/training/trainers/active')
+        }}
+      />
     </div>
   )
 }

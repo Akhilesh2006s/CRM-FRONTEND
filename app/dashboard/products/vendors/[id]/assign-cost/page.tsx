@@ -78,7 +78,6 @@ export default function AssignCostPage() {
   const [addZoneDialogOpen, setAddZoneDialogOpen] = useState(false)
   const [franchiseName, setFranchiseName] = useState('')
   const [franchiseEmail, setFranchiseEmail] = useState('')
-  const [franchisePassword, setFranchisePassword] = useState('')
   const [franchiseCost, setFranchiseCost] = useState('')
   const [selectedFranchiseIndex, setSelectedFranchiseIndex] = useState<number | null>(null)
   const [selectedZones, setSelectedZones] = useState<string[]>([])
@@ -231,7 +230,6 @@ export default function AssignCostPage() {
     setSelectedFranchiseIndex(productIndex)
     setFranchiseName('')
     setFranchiseEmail('')
-    setFranchisePassword('')
     setFranchiseCost('')
     setAddFranchiseDialogOpen(true)
   }
@@ -251,17 +249,6 @@ export default function AssignCostPage() {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
     if (!emailRegex.test(franchiseEmail.trim())) {
       toast.error('Please enter a valid email address')
-      return
-    }
-    
-    if (!franchisePassword.trim()) {
-      toast.error('Please enter franchise password')
-      return
-    }
-    
-    // Password validation: min 6 characters
-    if (franchisePassword.trim().length < 6) {
-      toast.error('Password must be at least 6 characters')
       return
     }
     
@@ -294,14 +281,16 @@ export default function AssignCostPage() {
     
     // Create or update User account for franchise
     try {
-      await apiRequest('/auth/register-franchise', {
+      const created = await apiRequest<{ temporaryPassword?: string }>('/auth/register-franchise', {
         method: 'POST',
         body: JSON.stringify({
           name: franchiseName.trim(),
           email: franchiseEmail.trim().toLowerCase(),
-          password: franchisePassword.trim(),
         }),
       })
+      if (created?.temporaryPassword) {
+        window.alert(`Temporary franchise password (copy now, it expires in 24 hours and will not be shown again):\n\n${created.temporaryPassword}`)
+      }
     } catch (err: any) {
       // If user already exists, that's okay - just continue
       if (!err?.message?.includes('already exists') && !err?.message?.includes('Email already')) {
@@ -330,7 +319,6 @@ export default function AssignCostPage() {
     setAddFranchiseDialogOpen(false)
     setFranchiseName('')
     setFranchiseEmail('')
-    setFranchisePassword('')
     setFranchiseCost('')
     setSelectedFranchiseIndex(null)
     toast.success('Franchise added successfully with login account')
@@ -870,17 +858,7 @@ export default function AssignCostPage() {
               <p className="text-xs text-neutral-500 mt-1">This email will be used for login</p>
             </div>
             
-            <div>
-              <Label>Franchise Password</Label>
-              <Input
-                type="password"
-                value={franchisePassword}
-                onChange={(e) => setFranchisePassword(e.target.value)}
-                placeholder="Enter password (min 6 characters)"
-                className="mt-1"
-              />
-              <p className="text-xs text-neutral-500 mt-1">Password for franchise login (minimum 6 characters)</p>
-            </div>
+            <p className="text-sm text-neutral-600">A temporary login password is created on the server and shown once.</p>
             
             <div>
               <Label>Franchise Cost (₹)</Label>
@@ -903,7 +881,6 @@ export default function AssignCostPage() {
                 setAddFranchiseDialogOpen(false)
                 setFranchiseName('')
                 setFranchiseEmail('')
-                setFranchisePassword('')
                 setFranchiseCost('')
                 setSelectedFranchiseIndex(null)
               }}
@@ -912,7 +889,7 @@ export default function AssignCostPage() {
             </Button>
             <Button
               onClick={handleAddFranchise}
-              disabled={!franchiseName.trim() || !franchiseEmail.trim() || !franchisePassword.trim()}
+              disabled={!franchiseName.trim() || !franchiseEmail.trim()}
               className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700"
             >
               Add Franchise

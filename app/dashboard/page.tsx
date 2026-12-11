@@ -1,6 +1,7 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import { PayableFieldDay } from '@/components/tracking/PayableFieldDay'
 import { Card } from '@/components/ui/card'
 import Link from 'next/link'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -525,6 +526,7 @@ export default function DashboardPage() {
             </Card>
           </Link>
         </div>
+        <PayableFieldDay />
       </div>
     )
   }
@@ -538,6 +540,7 @@ export default function DashboardPage() {
           <p className="text-sm text-neutral-600 mt-1">Your trainings and services</p>
         </div>
         <HomeSummaryTiles />
+        <PayableFieldDay trainer />
       </div>
     )
   }
@@ -674,6 +677,7 @@ export default function DashboardPage() {
         </Tabs>
       </div>
 
+      <PayableFieldDay />
       {/* Dashboard Content */}
       {activeTab === 'dashboard' && (
         <>

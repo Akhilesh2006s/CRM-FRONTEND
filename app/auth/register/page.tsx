@@ -26,8 +26,8 @@ export default function RegisterPage() {
     setLoading(true)
     try {
       await registerUser({ name, email, password })
-      toast.success('Account created! Redirecting…')
-      router.push('/dashboard')
+      toast.message('Sign in with your company number after an administrator approves the account.')
+      router.push('/auth/login')
     } catch (err: any) {
       toast.error(err?.message || 'Registration failed')
     } finally {
@@ -58,6 +58,9 @@ export default function RegisterPage() {
               >
                 Create your account
               </motion.h1>
+              <p className="text-sm text-gray-400 text-center -mt-4 mb-6">
+                An administrator creates employee accounts. This page does not sign you in.
+              </p>
               <form onSubmit={onSubmit} className="space-y-5">
                 <div className="space-y-2">
                   <Label htmlFor="name" className="text-gray-300">Name</Label>

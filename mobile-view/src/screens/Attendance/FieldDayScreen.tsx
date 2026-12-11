@@ -8,7 +8,11 @@ import { WebButton, WebInput, WebLabel } from '../../ui/WebPrimitives';
 import { useAuth } from '../../context/AuthContext';
 import MissedExitCard from '../../components/MissedExitCard';
 import SchoolVisitForm from '../../components/SchoolVisitForm';
+import { checkInAtSchool, RouteQuoteControls } from '../../components/SchoolVisitActions';
+import { useSchoolQuote } from '../../services/payableRoute';
+import { lockedLabel, payableDayLines, type PayableDay, type RouteLeg, type Vehicle } from '../../lib/payableTravel';
 import DayRouteCard from '../../components/DayRouteCard';
+import PayableRouteAdmin from '../../components/PayableRouteAdmin';
 import { colors } from '../../theme/colors';
 import { apiService } from '../../services/api';
 import { getCurrentLocation } from '../../services/location';
@@ -27,6 +31,7 @@ type TimelineEntry = {
 };
 type Activity = { subject?: string; term?: string; level?: string; participants?: number; remarks?: string };
 type OpenVisit = {
+  inboundLeg?: RouteLeg;
   _id: string;
   schoolName: string;
   schoolCode?: string;
@@ -44,6 +49,7 @@ type Assignment = { _id: string; subject: string; term?: string; trainingLevel?:
 type FieldDay = {
   attendance: { _id: string; mode?: 'office' | 'field'; officeName?: string; startTime: string; endTime?: string; fieldPermission?: boolean; modeChangedFrom?: string; modeChangedAt?: string; reviewStatus?: string } | null;
   checkedIn: boolean;
+  gpsPoints?: number;
   fieldWorkAllowed: boolean;
   activeTrip: { _id: string; sequence?: number; startedAt: string; distanceKm: number } | null;
   openVisit: OpenVisit | null;
@@ -96,11 +102,15 @@ export default function FieldDayScreen() {
   const [searching, setSearching] = useState(false);
   const [school, setSchool] = useState<School | null>(null);
   const [forgot, setForgot] = useState(false);
+  const [vehicle, setVehicle] = useState<Vehicle>('Bike');
+  const [payable, setPayable] = useState<PayableDay | null>(null);
+  const preview = useSchoolQuote(school?.schoolCode, vehicle, !!school && !day?.openVisit);
 
   const load = useCallback(async () => {
     try {
       const data = await apiService.get('/field-day/today');
       setDay(data);
+      setPayable(await apiService.get('/field-day/payable-route').catch(() => null));
     } catch (e: any) {
       Alert.alert('Error', e?.message || 'Could not load your field day');
     } finally {
@@ -152,15 +162,13 @@ export default function FieldDayScreen() {
   const onCheckIn = () =>
     run('entry', async () => {
       if (!school) throw new Error('Select the school first.');
-      const here = await getCurrentLocation();
-      await apiService.post('/field-day/visits/entry', {
-        schoolName: school.schoolName,
-        schoolCode: school.schoolCode,
-        leadId: school.leadId,
-        latitude: here.latitude,
-        longitude: here.longitude,
-        accuracy: here.accuracy,
-      });
+      try {
+        const saved = await checkInAtSchool(school, preview.quote);
+        if (saved.inboundLeg) Alert.alert('Checked in', lockedLabel(saved.inboundLeg));
+      } catch (error) {
+        preview.refresh();
+        throw error;
+      }
       setSchool(null);
       setQuery('');
     });
@@ -169,11 +177,12 @@ export default function FieldDayScreen() {
     run('exit', async () => {
       if (!day?.openVisit) return;
       const here = await getCurrentLocation();
-      await apiService.post(`/field-day/visits/${day.openVisit._id}/exit`, {
+      const saved = await apiService.post(`/field-day/visits/${day.openVisit._id}/exit`, {
         latitude: here.latitude,
         longitude: here.longitude,
         accuracy: here.accuracy,
       });
+      if (saved.inboundLeg) Alert.alert('Checked out', lockedLabel(saved.inboundLeg));
     });
 
   const onForgotCheckOut = async (missedReason: string, exitTime: string) => {
@@ -211,6 +220,7 @@ export default function FieldDayScreen() {
         load();
       }}
     >
+      {(user?.role === 'Admin' || user?.role === 'Super Admin') && <PayableRouteAdmin />}
       {!day?.checkedIn ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Day not started</Text>
@@ -236,7 +246,12 @@ export default function FieldDayScreen() {
         </View>
       )}
 
-      {summary ? (
+      {payable && payable.status !== 'unavailable' ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Payable route</Text>
+          {payableDayLines(payable, day?.gpsPoints ? summary?.distanceKm : undefined).map((line, i) => <Text key={i} style={styles.muted}>{line}</Text>)}
+        </View>
+      ) : summary ? (
         <View style={styles.statsRow}>
           {summary.roadKm && summary.roadKm.bike != null ? (
             <Stat label={summary.roadKm.car != null ? `Shortest · Bike (Car ${summary.roadKm.car} km)` : 'Shortest · Bike'} value={`${summary.roadKm.bike} km`} />
@@ -280,7 +295,8 @@ export default function FieldDayScreen() {
             </View>
             {isTrainer ? <TrainerActivityForm visit={visit} onSaved={load} /> : null}
             {/* BDEs check out with the visit form's Submit & Check Out; trainers after their activity. */}
-            {!isTrainer ? <SchoolVisitForm visitId={visit._id} schoolName={visit.schoolName} history={[]} onDone={load} /> : null}
+            {visit.inboundLeg && isTrainer ? <Text>{lockedLabel(visit.inboundLeg)}</Text> : null}
+            {!isTrainer ? <SchoolVisitForm visitId={visit._id} schoolName={visit.schoolName} inboundLeg={visit.inboundLeg} history={[]} onDone={load} /> : null}
             <View style={styles.card}>
               {isTrainer ? <WebButton title="Check Out of School" variant="destructive" onPress={onCheckOut} loading={busy === 'exit'} /> : null}
               <TouchableOpacity onPress={() => setForgot((f) => !f)}>
@@ -320,7 +336,8 @@ export default function FieldDayScreen() {
                 {!searching && query.trim().length >= 2 && !schools.length ? <Text style={styles.muted}>No school found.</Text> : null}
               </>
             )}
-            <WebButton title="Check In" onPress={onCheckIn} loading={busy === 'entry'} disabled={!school} />
+            {school ? <RouteQuoteControls vehicle={vehicle} setVehicle={setVehicle} preview={preview} /> : null}
+            <WebButton title="Check In" onPress={onCheckIn} loading={busy === 'entry'} disabled={!school || preview.loading || !!preview.error} />
           </View>
         )
       ) : null}

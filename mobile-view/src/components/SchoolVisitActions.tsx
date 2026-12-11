@@ -6,8 +6,10 @@ import { getCurrentLocation } from '../services/location';
 import { navigateRoot } from '../navigation/navigationRef';
 import { WebButton, WebInput, WebLabel } from '../ui/WebPrimitives';
 import SchoolVisitForm from './SchoolVisitForm';
+import { lockedLabel, quoteFields, type RouteLeg, type RouteQuote, type Vehicle } from '../lib/payableTravel';
+import { previewSchoolRoute, useSchoolQuote } from '../services/payableRoute';
 
-type OpenVisit = { _id: string; schoolName: string; schoolCode?: string; leadId?: string | null };
+type OpenVisit = { _id: string; schoolName: string; schoolCode?: string; leadId?: string | null; inboundLeg?: RouteLeg };
 type FieldPermissionRequest = { _id: string; status: 'pending' | 'approved' | 'rejected'; reason?: string; remarks?: string } | null;
 /** Office-day field work permission (server /field-day/today permissionState). */
 export type FieldPermissionState = 'no_day' | 'allowed' | 'pending' | 'rejected' | 'required';
@@ -77,18 +79,44 @@ export const openFieldDay = () => {
 };
 
 /** Check in at a school from its card (GPS; the server checks the school distance). */
-export async function checkInAtSchool(school: VisitSchool) {
+export async function checkInAtSchool(school: VisitSchool, quote: RouteQuote | null) {
   const here = await getCurrentLocation();
-  await apiService.post('/field-day/visits/entry', {
+  return apiService.post('/field-day/visits/entry', {
     schoolName: school.schoolName,
     schoolCode: school.schoolCode,
     leadId: school.leadId,
     latitude: here.latitude,
     longitude: here.longitude,
     accuracy: here.accuracy,
+    ...quoteFields(quote),
   });
 }
 
+export function confirmSchoolCheckIn(school: VisitSchool, onDone: () => Promise<void>) {
+  const choose = async (vehicle: Vehicle) => {
+    try {
+      const quote = await previewSchoolRoute(school.schoolCode, vehicle);
+      Alert.alert('Check in at school', quote ? lockedLabel(quote.leg, true) : 'Route distance is unavailable for this visit.', [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Check In', onPress: async () => {
+          try {
+            await checkInAtSchool(school, quote);
+            await onDone();
+          } catch (error: any) {
+            Alert.alert('Could not check in', apiError(error, 'Preview the route again.'));
+          }
+        } },
+      ]);
+    } catch (error: any) {
+      Alert.alert('Could not preview route', apiError(error, 'Try again.'));
+    }
+  };
+  Alert.alert('Choose travel mode', school.schoolName, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Bike', onPress: () => void choose('Bike') },
+    { text: 'Car', onPress: () => void choose('Car') },
+  ]);
+}
 /**
  * Request field work approval for an office day: same fields as My Field Day (reason required,
  * schools / places optional), POST /field-day/permission.
@@ -192,6 +220,8 @@ export default function SchoolVisitActions({
 }) {
   const [busy, setBusy] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
+  const [vehicle, setVehicle] = useState<Vehicle>('Bike');
+  const preview = useSchoolQuote(school.schoolCode, vehicle, fieldPermissionStateOf(day) === 'allowed' && !day?.openVisit);
   if (!day) return null;
 
   const run = async (fn: () => Promise<void>) => {
@@ -208,8 +238,13 @@ export default function SchoolVisitActions({
 
   const checkIn = () =>
     run(async () => {
-      await checkInAtSchool(school);
-      Alert.alert('Checked in', `You are checked in at ${school.schoolName}.`);
+      try {
+        const visit = await checkInAtSchool(school, preview.quote);
+        Alert.alert('Checked in', visit.inboundLeg ? lockedLabel(visit.inboundLeg) : school.schoolName);
+      } catch (error) {
+        preview.refresh();
+        throw error;
+      }
     });
 
   const visit = day.openVisit;
@@ -247,18 +282,36 @@ export default function SchoolVisitActions({
     body = formShown ? (
       <Text style={styles.note}>Checked in. Fill the visit form and tap Submit & Check Out.</Text>
     ) : (
-      <SchoolVisitForm visitId={visit._id} schoolName={visit.schoolName} history={[]} onDone={reload} />
+      <SchoolVisitForm visitId={visit._id} schoolName={visit.schoolName} inboundLeg={visit.inboundLeg} history={[]} onDone={reload} />
     );
   } else if (visit) {
     body = <Text style={styles.note}>Checked in at {visit.schoolName}. Check out there first.</Text>;
   } else {
     body = (
-      <TouchableOpacity style={[styles.btn, styles.in]} onPress={checkIn} disabled={busy} activeOpacity={0.8}>
+      <>
+      <RouteQuoteControls vehicle={vehicle} setVehicle={setVehicle} preview={preview} />
+      <TouchableOpacity style={[styles.btn, styles.in]} onPress={checkIn} disabled={busy || preview.loading || !!preview.error} activeOpacity={0.8}>
         {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Check In</Text>}
       </TouchableOpacity>
+      </>
     );
   }
   return <View style={styles.wrap}>{body}</View>;
+}
+
+export function RouteQuoteControls({ vehicle, setVehicle, preview }: {
+  vehicle: Vehicle; setVehicle: (vehicle: Vehicle) => void; preview: ReturnType<typeof useSchoolQuote>;
+}) {
+  return (
+    <View style={styles.wrap}>
+      <TouchableOpacity onPress={() => setVehicle(vehicle === 'Bike' ? 'Car' : 'Bike')}>
+        <Text style={styles.outlineText}>Travel mode: {vehicle} · Change</Text>
+      </TouchableOpacity>
+      <Text style={styles.note}>{preview.loading ? 'Loading route preview…' : preview.error ||
+        (preview.quote ? lockedLabel(preview.quote.leg, true) : 'Route distance unavailable')}</Text>
+      <TouchableOpacity onPress={preview.refresh}><Text style={styles.outlineText}>Refresh route preview</Text></TouchableOpacity>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({

@@ -30,7 +30,7 @@ import SchoolVisitActions, {
   fieldApprovalWaitingText,
   fieldApprovalRejectedText,
   openFieldDay,
-  checkInAtSchool,
+  confirmSchoolCheckIn,
   FieldApprovalRequestModal,
   FIELD_APPROVAL_LABELS,
   type VisitSchool,
@@ -289,15 +289,7 @@ export default function LeadFollowupScreen({ navigation }: any) {
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Check In',
-        onPress: async () => {
-          try {
-            await checkInAtSchool(school);
-            await fieldDay.reload();
-            Alert.alert('Checked in', `You are checked in at ${school.schoolName}.`);
-          } catch (e: any) {
-            Alert.alert('Could not check in', e?.response?.data?.message || e?.message || 'Something went wrong');
-          }
-        },
+        onPress: () => confirmSchoolCheckIn(school, fieldDay.reload),
       },
     ]);
   };

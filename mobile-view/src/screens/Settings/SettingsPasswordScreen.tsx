@@ -5,12 +5,14 @@ import { typography } from '../../theme/typography';
 import ScreenShell from '../../ui/ScreenShell';
 import { WebInput, WebButton, WebLabel } from '../../ui/WebPrimitives';
 import { apiService } from '../../services/api';
+import { useAuth } from '../../context/AuthContext';
 
 export default function SettingsPasswordScreen({ navigation }: any) {
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const { completePasswordChange, user } = useAuth();
 
   const handleSubmit = async () => {
     if (!oldPassword.trim() || !newPassword.trim() || !confirmPassword.trim()) {
@@ -27,9 +29,10 @@ export default function SettingsPasswordScreen({ navigation }: any) {
     }
     setSubmitting(true);
     try {
-      await apiService.put('/auth/change-password', { oldPassword, newPassword });
+      const data = await apiService.put('/auth/change-password', { oldPassword, newPassword });
+      if (data?.token) await completePasswordChange(data.token);
       Alert.alert('Success', 'Password updated successfully', [
-        { text: 'OK', onPress: () => navigation.goBack() },
+        { text: 'OK', onPress: () => { if (!user?.mustChangePassword) navigation.goBack(); } },
       ]);
     } catch (error: any) {
       Alert.alert('Error', error.message || 'Failed to change password');

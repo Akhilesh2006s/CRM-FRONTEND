@@ -24,6 +24,7 @@ import ExpenseDateFilterBar from '../../components/expenses/ExpenseDateFilterBar
 import { EMPTY_EXPENSE_FILTER, expenseYears, filterExpenses } from '../../lib/expenseDateFilter';
 
 type Expense = ApprovalExpense & {
+  payableTravel?: import('../../lib/payableTravel').FrozenTravel;
   _id: string;
   title?: string;
   amount: number;
@@ -228,6 +229,7 @@ export default function ExpenseMyScreen({ navigation, route }: any) {
               {expense.status === 'Rejected' && expense.rejectionReason ? (
                 <Text style={styles.rejectionText}>Rejection remarks: {expense.rejectionReason}</Text>
               ) : null}
+              {expense.status === 'Rejected' && expense.payableTravel ? <Text>Rejected travel legs remain reserved. Contact your approver.</Text> : null}
               <View style={styles.cardFooter}>
                 <Text style={styles.viewText}>View details</Text>
                 <Ionicons name="chevron-forward" size={16} color={colors.primaryDark} />

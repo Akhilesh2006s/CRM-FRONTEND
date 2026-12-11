@@ -73,6 +73,11 @@ export default function ActiveEmployeesPage() {
     'Laptop if we given',
   ]
   const [offboarding, setOffboarding] = useState<{ id: string; name: string; status: string; checklist: string[] } | null>(null)
+  const [recovery, setRecovery] = useState<{ id: string; name: string } | null>(null)
+  const [recoveryTarget, setRecoveryTarget] = useState('')
+  const [recoveryResult, setRecoveryResult] = useState('')
+  const [issuedPassword, setIssuedPassword] = useState<{ name: string; password: string } | null>(null)
+  const [recoveryBusy, setRecoveryBusy] = useState(false)
   
   // Get current user to check role
   const currentUser = getCurrentUser()
@@ -106,13 +111,38 @@ export default function ActiveEmployeesPage() {
   }, [])
 
   const resetPassword = async (id: string, name: string) => {
-    if (!confirm(`Reset password for ${name} to "Password123"?`)) return
+    if (!confirm(`Create a new temporary password for ${name}? Their phone stays linked. The password is shown once.`)) return
     try {
-      await apiRequest(`/employees/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({}) })
-      toast.success(`Password reset to Password123 for ${name}`)
+      const data = await apiRequest<{ temporaryPassword?: string }>(`/employees/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({}) })
+      const temporaryPassword = data?.temporaryPassword || ''
+      if (!temporaryPassword) throw new Error('No temporary password was returned')
+      setIssuedPassword({ name, password: temporaryPassword })
       load()
     } catch (e: any) {
       toast.error(e?.message || 'Failed to reset password')
+    }
+  }
+
+  const openRecovery = (id: string, name: string) => {
+    setRecovery({ id, name })
+    setRecoveryTarget('')
+    setRecoveryResult('')
+  }
+
+  const issueRecovery = async () => {
+    if (!recovery) return
+    setRecoveryBusy(true)
+    try {
+      const result = await apiRequest<{ code: string; expiresAt: string; message: string }>(
+        `/employees/${recovery.id}/recovery-grant`,
+        { method: 'POST', body: JSON.stringify({ target: recoveryTarget.trim() }) },
+      )
+      setRecoveryResult(`${result.code} — works once, until ${new Date(result.expiresAt).toLocaleString()}. It is not shown again.`)
+      toast.success('Recovery code created')
+    } catch (e: any) {
+      toast.error(e?.message || 'Failed to create recovery code')
+    } finally {
+      setRecoveryBusy(false)
     }
   }
 
@@ -265,9 +295,14 @@ export default function ActiveEmployeesPage() {
                         </Can>
                       )}
                       {canResetDevice && (
-                        <Button size="sm" variant="secondary" onClick={() => resetDevice(e._id, e.name)}>
-                          Reset Device
-                        </Button>
+                        <>
+                          <Button size="sm" variant="secondary" onClick={() => resetDevice(e._id, e.name)}>
+                            Reset Device
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => openRecovery(e._id, e.name)}>
+                            Recovery code
+                          </Button>
+                        </>
                       )}
                       {canDeactivate && (
                         <Button size="sm" variant="outline" className="text-amber-700 border-amber-300" onClick={() => setOffboarding({ id: e._id, name: e.name, status: '', checklist: [] })}>
@@ -322,6 +357,44 @@ export default function ActiveEmployeesPage() {
         </div>
       )}
 
+      <Dialog open={Boolean(issuedPassword)} onOpenChange={(open) => !open && setIssuedPassword(null)}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>Temporary password for {issuedPassword?.name}</DialogTitle>
+            <DialogDescription>
+              Copy it now. It is not stored or shown again, and it expires in 24 hours. The employee must choose a new password at the next sign-in. The phone stays linked.
+            </DialogDescription>
+          </DialogHeader>
+          <Input readOnly value={issuedPassword?.password || ''} onFocus={(e) => e.currentTarget.select()} />
+          <DialogFooter>
+            <Button onClick={() => setIssuedPassword(null)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(recovery)} onOpenChange={(open) => !open && setRecovery(null)}>
+        <DialogContent className="sm:max-w-[520px]">
+          <DialogHeader>
+            <DialogTitle>Recovery code for {recovery?.name}</DialogTitle>
+            <DialogDescription>
+              Enter the phone ID (android- or ios-) or the installation code shown on that phone.
+              The code works once, for 15 minutes, and only for that phone.
+            </DialogDescription>
+          </DialogHeader>
+          <Input
+            value={recoveryTarget}
+            onChange={(e) => setRecoveryTarget(e.target.value)}
+            placeholder="Phone ID or installation code"
+          />
+          {recoveryResult ? <p className="text-sm font-medium text-neutral-900">{recoveryResult}</p> : null}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRecovery(null)}>Close</Button>
+            <Button onClick={() => void issueRecovery()} disabled={recoveryBusy || !recoveryTarget.trim()}>
+              {recoveryBusy ? 'Creating…' : 'Create code'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={Boolean(offboarding)} onOpenChange={(open) => !open && setOffboarding(null)}>
         <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>
