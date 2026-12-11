@@ -114,9 +114,9 @@ test('login submits a native ID without a legacy migration ID', async (t) => {
   const { getLoginDevice } = await setupDevice(t, 'android', () => 'native-id', 'dev-existing');
   const post = t.mock.fn(async () => ({ token: 'mock-token' }));
   const { submitLogin } = await loadLogin(getLoginDevice, post);
-  assert.deepEqual(await submitLogin('9999999999', 'mock-password', ' recovery-code '), { token: 'mock-token' });
+  assert.deepEqual(await submitLogin(' 9999999999 ', '  mock-password  ', ' recovery-code '), { token: 'mock-token' });
   const [path, body] = post.mock.calls[0].arguments;
-  assert.equal(path, '/auth/login');
+  assert.equal(path, '/auth/mobile-login');
   assert.deepEqual({ ...body }, {
     mobile: '9999999999', password: 'mock-password', deviceId: 'android-native-id', recoveryCode: 'recovery-code',
   });
@@ -137,16 +137,39 @@ test('first Expo web login stores its ID and reuses it on a subsequent login', a
   assert.equal(storage.setItem.mock.callCount(), 1);
 });
 
-test('login preserves server guidance and maps device codes and generic 401/403 to friendly messages', async () => {
+test('login preserves server guidance and maps update / credential errors to friendly messages', async () => {
   const { getLoginErrorMessage } = await loadLogin(() => {}, () => {});
   const httpError = (status, data) => ({ message: `Request failed with status code ${status}`, response: { status, data } });
-  assert.match(getLoginErrorMessage(httpError(403, { code: 'DEVICE_NOT_AUTHORIZED' })), /Admin.*recovery code.*Device Reset/);
-  assert.match(getLoginErrorMessage(httpError(403, { code: 'RECOVERY_INVALID' })), /recovery code is not valid/);
-  assert.match(getLoginErrorMessage(httpError(403, { code: 'INSTALLATION_NOT_AUTHORIZED' })), /installation code/);
   assert.match(getLoginErrorMessage(httpError(403, { code: 'APP_UPDATE_REQUIRED' })), /Update.*app/);
+  assert.match(
+    getLoginErrorMessage(httpError(401, { code: 'TEMPORARY_PASSWORD_EXPIRED', message: 'Ask an administrator to reset it.' })),
+    /administrator to reset/,
+  );
   assert.equal(getLoginErrorMessage(httpError(401)), 'Invalid company number or password.');
   assert.equal(getLoginErrorMessage(httpError(403)), 'This account is not permitted to log in.');
   assert.equal(getLoginErrorMessage(httpError(403, { message: 'Awaiting approval' })), 'Awaiting approval');
+  assert.equal(
+    getLoginErrorMessage(httpError(403, { code: 'DEVICE_NOT_AUTHORIZED', message: 'Server guidance' })),
+    'Server guidance',
+  );
+});
+
+test('API requests identify the caller as the APK', async () => {
+  let sent;
+  const { apiService } = await loadService('api', {
+    axios: {
+      default: {
+        post: async (_url, _data, config) => {
+          sent = config.headers;
+          return { data: { token: 'mock-token' } };
+        },
+        interceptors: { response: { use() {} } },
+      },
+    },
+    './sessionStorage': { readStoredToken: async () => null },
+  }, { process: { env: {} } });
+  await apiService.post('/auth/mobile-login', {});
+  assert.equal(sent['x-crm-client'], 'apk');
 });
 
 test('POST and PUT retain HTTP status, server code and the existing message', async () => {
@@ -176,7 +199,7 @@ test('POST and PUT retain HTTP status, server code and the existing message', as
     failure = Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' });
     await assert.rejects(apiService[method]('/mock', {}), (error) => {
       assert.equal(error, failure);
-      assert.match(error.message, /Cannot reach the local API/);
+      assert.match(error.message, /Cannot connect to production API/);
       return true;
     });
   }

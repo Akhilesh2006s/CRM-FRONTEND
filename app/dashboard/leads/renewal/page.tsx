@@ -29,6 +29,7 @@ import { ArrowLeft, MapPin, Edit, History, X, AlertCircle } from 'lucide-react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { DueRenewalsCard, type DueRenewalRow } from '@/components/clients/DueRenewalsCard'
+import { RenewalBucketsSection } from '@/components/clients/RenewalBucketsSection'
 import { ContractEditor } from '@/components/clients/ContractEditor'
 
 type DcOrderSearchRow = {
@@ -90,8 +91,8 @@ type Lead = {
 type RenewalOption = 'renewed' | 'not_renewed' | 'cross_sale'
 
 const RENEWAL_OPTION_LABELS: Record<RenewalOption, string> = {
-  renewed: 'Renewed',
-  not_renewed: 'Not Renewed',
+  renewed: 'Renewal',
+  not_renewed: 'Not Renewal',
   cross_sale: 'Cross-Sale',
 }
 
@@ -730,9 +731,9 @@ export default function RenewalLeadsPage() {
             </Button>
           </Link>
           <div>
-            <h1 className="text-2xl md:text-3xl font-semibold text-neutral-900">Renewal Leads</h1>
+            <h1 className="text-2xl md:text-3xl font-semibold text-neutral-900">Renewal</h1>
             <p className="text-sm text-neutral-600 mt-1">
-              Existing schools only — search, minimal input, same pipeline as follow-ups
+              PO Dropped, DC Dropped, Ever Clients (Droppers), and Clients for Renewal — select a school to open the Lead page
             </p>
           </div>
         </div>
@@ -743,11 +744,29 @@ export default function RenewalLeadsPage() {
         </Link>
       </div>
 
+      <RenewalBucketsSection
+        refreshKey={dueRefreshKey}
+        onSelectSchool={(_schoolId, leadId) => {
+          router.push(`/dashboard/leads/followup?leadId=${encodeURIComponent(leadId)}&open=1`)
+        }}
+      />
+
       <DueRenewalsCard
         refreshKey={dueRefreshKey}
-        onStartRenewal={(row: DueRenewalRow) => {
-          selectSchool({ ...row, products: [] })
-          document.getElementById('create-renewal-lead')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        onStartRenewal={async (row: DueRenewalRow) => {
+          try {
+            const res = await apiRequest<{ lead: { _id: string } }>('/leads/renewal/start', {
+              method: 'POST',
+              body: JSON.stringify({ school_id: row._id }),
+            })
+            const leadId = String(res?.lead?._id || '')
+            if (!leadId) throw new Error('Renewal lead was not created.')
+            router.push(`/dashboard/leads/followup?leadId=${encodeURIComponent(leadId)}&open=1`)
+          } catch (e: any) {
+            toast.error(e?.message || 'Could not open renewal on Lead page.')
+            selectSchool({ ...row, products: [] })
+            document.getElementById('create-renewal-lead')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          }
         }}
       />
 

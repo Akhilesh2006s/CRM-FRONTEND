@@ -57,6 +57,30 @@ import {
 import { PJP_ROLES, PJP_TEAM_ROLES } from '@/lib/pjp'
 import { isCoordinatorHiddenPath } from '@/lib/access'
 
+/** My Schools is its own sidebar tab, on every login that already has the page. */
+function ensureMySchoolsNav(nav: NavItem[], role: string | undefined, superAdmin: boolean): NavItem[] {
+  const href = '/dashboard/leads/my-schools'
+  const present = nav.some((item) => item.href === href || item.children?.some((child) => child.href === href))
+  const shouldHave = present || superAdmin || role === 'Admin' || role === 'Super Admin' || role === 'Executive Manager'
+  if (!shouldHave) return nav
+
+  const stripped = nav
+    .filter((item) => item.href !== href)
+    .map((item) => {
+      if (!item.children?.some((child) => child.href === href)) return item
+      return { ...item, children: item.children.filter((child) => child.href !== href) }
+    })
+    .filter((item) => !(item.label === 'Leads' && item.children && item.children.length === 0))
+
+  const item: NavItem = { label: 'My Schools', href, icon: Building2 }
+  const leadsIndex = stripped.findIndex((entry) => entry.label === 'Leads')
+  if (leadsIndex >= 0) return [...stripped.slice(0, leadsIndex + 1), item, ...stripped.slice(leadsIndex + 1)]
+  const dashboardIndex = stripped.findIndex((entry) => entry.label === 'Dashboard' || entry.href === '/dashboard')
+  return dashboardIndex >= 0
+    ? [...stripped.slice(0, dashboardIndex + 1), item, ...stripped.slice(dashboardIndex + 1)]
+    : [item, ...stripped]
+}
+
 function isChildRouteActive(
   pathname: string | null | undefined,
   href: string | undefined,
@@ -1338,6 +1362,7 @@ export function Sidebar() {
         children: [
           { label: 'Add Lead', href: '/dashboard/leads/add', icon: PlusCircle },
           { label: 'Followup Leads', href: '/dashboard/leads/followup', icon: Phone },
+          { label: 'My Schools', href: '/dashboard/leads/my-schools', icon: Building2 },
         ],
       },
       {
@@ -1574,6 +1599,7 @@ export function Sidebar() {
         children: [
           { label: 'Add Lead', href: '/dashboard/leads/add', icon: PlusCircle },
           { label: 'Followup Leads', href: '/dashboard/leads/followup', icon: Phone },
+          { label: 'My Schools', href: '/dashboard/leads/my-schools', icon: Building2 },
         ],
       }
       const dashboardIndex = finalNav.findIndex((item) => item.label === 'Dashboard' || item.href === '/dashboard')
@@ -1650,6 +1676,7 @@ export function Sidebar() {
   )
   finalNav = normalizeExpensesNav(finalNav)
   finalNav = hideCoordinatorPages(finalNav, user?.role || permUser?.role)
+  finalNav = ensureMySchoolsNav(finalNav, user?.role || permUser?.role, Boolean(permUser?.isSuperAdmin))
 
   const navReady = mounted && (!rbacActive || permissionsReady)
 

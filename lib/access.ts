@@ -68,6 +68,7 @@ const BDE_OPERATIONAL_ROUTES = [
   '/dashboard/leads/add',
   '/dashboard/leads/followup',
   '/dashboard/leads/renewal',
+  '/dashboard/leads/my-schools',
   '/dashboard/dc/create',
   '/dashboard/dc/emp',
   '/dashboard/dc/client-dc',
@@ -274,6 +275,13 @@ export function canAccessPath(
   // Team Attendance: HR / Admin (everyone), Product Manager (their trainers), Zonal Manager
   // (their BDEs), Coordinators (their zones) and senior heads. The API scopes the rows.
   if (matchesRoute(pathname, '/dashboard/employees/attendance') && TEAM_ATTENDANCE_ROLES.has(user.role)) {
+    return true
+  }
+  // My Schools follows the hierarchy: a Zonal Manager sees their team, Admin and Super Admin see every school.
+  if (
+    matchesRoute(pathname, '/dashboard/leads/my-schools') &&
+    (user.role === 'Admin' || user.role === 'Super Admin' || user.role === 'Executive Manager' || user.isSuperAdmin)
+  ) {
     return true
   }
   // BDE operational pages are core role capabilities. Keep them available even

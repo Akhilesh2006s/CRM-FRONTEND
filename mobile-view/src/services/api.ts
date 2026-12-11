@@ -4,8 +4,6 @@ import { readStoredToken } from './sessionStorage';
 /** Same production host as `navbar-landing/lib/api.ts` */
 export const PROD_API_URL = 'https://api.vedutech.com/api';
 
-const LOCAL_API_URL = 'http://localhost:5001/api';
-
 export function useLocalBackend(): boolean {
   return process.env.EXPO_PUBLIC_USE_PRODUCTION === 'false';
 }
@@ -28,30 +26,17 @@ function localApiUrl(value: string | undefined): string {
   throw new Error('Local API testing requires EXPO_PUBLIC_API_URL with a valid HTTP(S) loopback or private IPv4 address.');
 }
 
-function isLocalhostWeb() {
-  try {
-    if (typeof window === 'undefined' || !window.location) return false;
-    const host = window.location.hostname;
-    return host === 'localhost' || host === '127.0.0.1';
-  } catch {
-    return false;
-  }
-}
-
 /**
  * API base URL (includes `/api` suffix).
  * Default: production Railway (same as web). Override with `EXPO_PUBLIC_API_URL`.
  * Explicit local dev requires `EXPO_PUBLIC_USE_PRODUCTION=false` and a local API URL.
- * Expo web on localhost uses the local backend so Cursor/browser login is not blocked by CORS.
+ * Expo web on localhost uses the same API URL as the installed APK.
+ * Production already allows the Expo web origin. Explicit local mode still uses the local backend.
  */
 export const getApiUrl = (): string => {
   const envUrl = process.env.EXPO_PUBLIC_API_URL;
   if (useLocalBackend()) {
     return localApiUrl(envUrl);
-  }
-
-  if (isLocalhostWeb()) {
-    return LOCAL_API_URL;
   }
 
   if (envUrl) {
@@ -109,6 +94,7 @@ class ApiService {
   private async getHeaders() {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
+      'x-crm-client': 'apk',
     };
 
     if (this.token) {

@@ -18,7 +18,10 @@ export async function login(mobile: string, password: string) {
   const res = await fetch('/api/auth/web-session', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mobile, password }),
+    body: JSON.stringify({
+      mobile: String(mobile || '').trim(),
+      password: String(password || '').trim(),
+    }),
     cache: 'no-store',
   })
   let data: AuthResponse & { message?: string; code?: string } = {} as AuthResponse

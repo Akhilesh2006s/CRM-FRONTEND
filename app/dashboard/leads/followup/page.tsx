@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { chanceForStatus } from '@/lib/leadProductRules'
 import { Card } from '@/components/ui/card'
 import { apiRequest } from '@/lib/api'
@@ -15,7 +15,11 @@ import { useProducts } from '@/hooks/useProducts'
 import { toast } from 'sonner'
 import { ArrowLeft, MapPin, Edit, History, X, AlertCircle, ChevronLeft, ChevronRight } from 'lucide-react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
+import {
+  FOLLOW_UP_STATUS_LABELS,
+  followUpStatusOptions as renewalProductStatusOptions,
+} from '@/lib/renewalFollowUp'
 import { todayDateString } from '@/lib/todayDate'
 import {
   formatFollowUpDate,
@@ -83,11 +87,10 @@ type ProductInterested = LeadProductLineDetails & {
 
 const ALL_FOLLOWUP_STATUSES = ['Hot', 'Warm', 'Visit Again', 'Yet to Visit', 'Not Interested'] as const
 
-/** Last year's product on a renewal: renewed, not renewed, or still being discussed. */
-const RENEWAL_LINE_STATUSES = ['Renewed', 'Not Renewed', 'Hot', 'Warm', 'Visit Again'] as const
-
+/** Last year's product on a renewal: Renewal / Not Renewal only. Other products: Hot / Warm. */
 function followUpStatusOptions(savedStatus?: string, saleType?: string): string[] {
-  if (saleType === 'renewal') return [...RENEWAL_LINE_STATUSES]
+  if (saleType === 'renewal') return renewalProductStatusOptions({ sale_type: 'renewal' })
+  if (saleType === 'cross_sale') return renewalProductStatusOptions({ sale_type: 'cross_sale' })
   const status = normalizeProductLineStatus(savedStatus)
   if (status === 'Hot') return ['Hot', 'Not Interested']
   if (status === 'Warm') return ['Warm', 'Hot', 'Not Interested']
@@ -221,12 +224,22 @@ const leadMatches = (l: any, query: string) => {
 }
 
 export default function FollowupLeadsPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-neutral-500">Loading…</div>}>
+      <FollowupLeadsPageInner />
+    </Suspense>
+  )
+}
+
+function FollowupLeadsPageInner() {
   const router = useRouter()
+  const searchParams = useSearchParams()
   const currentUser = getCurrentUser()
   const { productNames: availableProductNames } = useProducts()
   const [leads, setLeads] = useState<Lead[]>([])
   const [allLeads, setAllLeads] = useState<Lead[]>([])
   const [loading, setLoading] = useState(true)
+  const [autoOpenedLeadId, setAutoOpenedLeadId] = useState('')
   const [zones, setZones] = useState<string[]>([])
   const [timeoutError, setTimeoutError] = useState(false)
   
@@ -276,6 +289,30 @@ export default function FollowupLeadsPage() {
   useEffect(() => {
     applyFilters()
   }, [allLeads, zone, schoolName, schoolCode, contactMobile, employeeFilter, currentPage])
+
+  // Clients → Renewal: open the Lead page modal for the selected school’s renewal lead.
+  useEffect(() => {
+    const leadId = String(searchParams.get('leadId') || '').trim()
+    const shouldOpen = searchParams.get('open') === '1'
+    if (!leadId || !shouldOpen || loading || autoOpenedLeadId === leadId) return
+
+    const openFromList = allLeads.find((lead) => String(lead._id) === leadId)
+    const openLead = async () => {
+      try {
+        const lead = openFromList || (await apiRequest<Lead>(`/leads/${leadId}`))
+        if (!lead?._id) {
+          toast.error('Renewal lead not found on Lead page.')
+          return
+        }
+        openUpdateModal({ ...lead, sourceType: lead.sourceType || 'lead' })
+        setAutoOpenedLeadId(leadId)
+        router.replace('/dashboard/leads/followup')
+      } catch (e: any) {
+        toast.error(e?.message || 'Could not open the renewal lead.')
+      }
+    }
+    void openLead()
+  }, [searchParams, loading, allLeads, autoOpenedLeadId])
 
   useEffect(() => {
     if (!seesAllFollowups) return
@@ -527,10 +564,12 @@ export default function FollowupLeadsPage() {
       status: displayLeadDealPriority(lead), // Reflects per-product + deal priority
       remarks: '',
       productsInterested: leadProductsToInterestedRows(lead).map((row) => {
-        const savedStatus =
+        const renewalOpts = followUpStatusOptions(row.status, row.sale_type)
+        const raw =
           row.sale_type === 'renewal'
-            ? row.status || 'Warm'
+            ? row.status || 'Renewed'
             : normalizeProductLineStatus(row.status) || row.status || 'Warm'
+        const savedStatus = renewalOpts.includes(raw) ? raw : renewalOpts[0] || raw
         return { ...row, status: savedStatus, savedStatus }
       }),
     })
@@ -1256,10 +1295,12 @@ export default function FollowupLeadsPage() {
                             </SelectTrigger>
                             <SelectContent>
                               {(product.sale_type === 'cross_sale' && !product.savedStatus
-                                ? [...ALL_FOLLOWUP_STATUSES]
+                                ? renewalProductStatusOptions({ sale_type: 'cross_sale' })
                                 : followUpStatusOptions(product.savedStatus || product.status, product.sale_type)
                               ).map((status) => (
-                                <SelectItem key={status} value={status}>{status}</SelectItem>
+                                <SelectItem key={status} value={status}>
+                                  {FOLLOW_UP_STATUS_LABELS[status] || status}
+                                </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -19,35 +19,18 @@ import PasswordInput from '../../ui/PasswordInput';
 import { useAuth } from '../../context/AuthContext';
 import { apiService } from '../../services/api';
 import { getLoginErrorMessage } from '../../services/login';
-import { describeLoginDevice } from '../../services/loginDevice';
 import { colors, gradients } from '../../theme/colors';
 import { typography } from '../../theme/typography';
 
 export default function LoginScreen() {
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
-  const [recoveryCode, setRecoveryCode] = useState('');
-  const [phoneHint, setPhoneHint] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { login } = useAuth();
   const scrollRef = useRef<ScrollView>(null);
   // Keep the field being typed in above the keyboard.
   const revealFields = () => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 250);
-
-  useEffect(() => {
-    let active = true;
-    describeLoginDevice()
-      .then((described) => {
-        if (active) setPhoneHint(described.hint);
-      })
-      .catch((err: { message?: string }) => {
-        if (active) setPhoneHint(err?.message || 'This phone could not prepare a sign-in ID.');
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const [forgotOpen, setForgotOpen] = useState(false);
   const [forgotStep, setForgotStep] = useState<'request' | 'reset'>('request');
@@ -65,7 +48,7 @@ export default function LoginScreen() {
 
     setLoading(true);
     try {
-      await login(mobile, password, recoveryCode);
+      await login(mobile, password);
     } catch (err) {
       setError(getLoginErrorMessage(err));
     } finally {
@@ -184,24 +167,6 @@ export default function LoginScreen() {
                     autoCapitalize="none"
                     onFocus={revealFields}
                     onSubmitEditing={handleLogin}
-                  />
-                </View>
-
-                {phoneHint ? <Text style={styles.welcomeSubtext}>{phoneHint}</Text> : null}
-                <View style={styles.inputContainer}>
-                  <View style={styles.labelRow}>
-                    <Ionicons name="key-outline" size={16} color={colors.textSecondary} />
-                    <Text style={styles.inputLabel}>Recovery code</Text>
-                  </View>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Only if Admin gave you a recovery code"
-                    placeholderTextColor={colors.textMuted}
-                    value={recoveryCode}
-                    onChangeText={setRecoveryCode}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    onFocus={revealFields}
                   />
                 </View>
 

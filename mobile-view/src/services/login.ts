@@ -4,9 +4,9 @@ import { getLoginDevice } from './loginDevice';
 export async function submitLogin(mobile: string, password: string, recoveryCode?: string) {
   const device = await getLoginDevice();
   const code = recoveryCode?.trim();
-  return apiService.post('/auth/login', {
-    mobile,
-    password,
+  return apiService.post('/auth/mobile-login', {
+    mobile: String(mobile || '').trim(),
+    password: String(password || '').trim(),
     ...device,
     ...(code ? { recoveryCode: code } : {}),
   });
@@ -23,17 +23,12 @@ export function getLoginErrorMessage(error: unknown): string {
   const code = response?.data?.code ?? failure?.code;
   const status = response?.status ?? failure?.status;
 
-  if (code === 'DEVICE_NOT_AUTHORIZED') {
-    return 'This account is registered on another phone. Ask Admin for a recovery code or a Device Reset to use this phone.';
-  }
-  if (code === 'RECOVERY_INVALID') {
-    return 'This recovery code is not valid. Ask Admin for a new code.';
-  }
-  if (code === 'INSTALLATION_NOT_AUTHORIZED') {
-    return 'This phone has no device ID. Give Admin the installation code, then enter the recovery code they give you.';
-  }
   if (code === 'APP_UPDATE_REQUIRED') {
     return 'Update the Viswam CRM app to the latest version, then try signing in again.';
+  }
+  if (code === 'TEMPORARY_PASSWORD_EXPIRED') {
+    return response?.data?.message
+      || 'This temporary password has expired. Ask an administrator to reset it.';
   }
   const serverMessage = response?.data?.message || response?.data?.error;
   if (typeof serverMessage === 'string' && serverMessage) return serverMessage;

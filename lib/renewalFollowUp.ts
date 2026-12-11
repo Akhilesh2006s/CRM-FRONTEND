@@ -6,8 +6,18 @@
  * Keep in sync with mobile-view/src/lib/crm/renewalFollowUp.ts.
  */
 
-export const RENEWAL_FOLLOW_UP_STATUSES = ['Renewed', 'Not Renewed', 'Hot', 'Warm', 'Visit Again'] as const
-export const CROSS_SALE_FOLLOW_UP_STATUSES = ['Hot', 'Warm', 'Visit Again', 'Not Interested'] as const
+/** Previously purchased products: Renewal / Not Renewal (stored as Renewed / Not Renewed). */
+export const RENEWAL_FOLLOW_UP_STATUSES = ['Renewed', 'Not Renewed'] as const
+/** Other products on a renewal lead: Hot / Warm only. */
+export const CROSS_SALE_FOLLOW_UP_STATUSES = ['Hot', 'Warm'] as const
+
+/** UI labels for product status (API still uses Renewed / Not Renewed). */
+export const FOLLOW_UP_STATUS_LABELS: Record<string, string> = {
+  Renewed: 'Renewal',
+  'Not Renewed': 'Not Renewal',
+  Hot: 'Hot',
+  Warm: 'Warm',
+}
 
 const PRICED = new Set(['Renewed', 'Hot', 'Warm'])
 const DROPPED = new Set(['Not Renewed', 'Not Interested'])
@@ -43,7 +53,7 @@ const num = (v: unknown): number | '' =>
 export function followUpLineFromLead(p: any): RenewalFollowUpLine {
   const sale_type: RenewalFollowUpLine['sale_type'] = p?.sale_type === 'cross_sale' ? 'cross_sale' : 'renewal'
   const options = followUpStatusOptions({ sale_type })
-  const status = options.includes(p?.status) ? p.status : sale_type === 'renewal' ? 'Renewed' : 'Warm'
+  const status = options.includes(p?.status) ? p.status : sale_type === 'renewal' ? 'Renewed' : options[0] || 'Warm'
   const details: Record<string, unknown> = {}
   for (const key of DETAIL_KEYS) if (p?.[key] != null && p[key] !== '') details[key] = p[key]
   return {

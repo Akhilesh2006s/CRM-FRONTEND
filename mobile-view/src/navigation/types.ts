@@ -13,7 +13,7 @@ export type RootStackParamList = {
   LeadAddNewSchool: undefined;
   LeadAddRenewal: undefined;
   LeadEdit: { id: string };
-  LeadFollowup: undefined;
+  LeadFollowup: { leadId?: string; open?: string } | undefined;
   LeadClose: { id: string };
   SchoolVisits: { leadId?: string; schoolName?: string } | undefined;
   Visits: { leadId?: string; schoolName?: string } | undefined;

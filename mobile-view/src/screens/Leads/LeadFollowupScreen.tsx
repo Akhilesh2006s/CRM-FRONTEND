@@ -50,7 +50,15 @@ import { ymdToDmy } from '../../utils/dateFormat';
 const DEAL_PRODUCT_STATUS_ORDER = ['Hot', 'Warm', 'Visit Again', 'Yet to Visit', 'Not Interested'] as const;
 const ALL_FOLLOWUP_STATUSES = ['Hot', 'Warm', 'Visit Again', 'Yet to Visit', 'Not Interested'] as const;
 /** Last year's product on a renewal: renewed, not renewed, or still being discussed. */
-const RENEWAL_LINE_STATUSES = ['Renewed', 'Not Renewed', 'Hot', 'Warm', 'Visit Again'] as const;
+/** Previously purchased products: Renewal / Not Renewal (API: Renewed / Not Renewed). */
+const RENEWAL_LINE_STATUSES = ['Renewed', 'Not Renewed'] as const;
+const CROSS_SALE_LINE_STATUSES = ['Hot', 'Warm'] as const;
+const STATUS_LABELS: Record<string, string> = {
+  Renewed: 'Renewal',
+  'Not Renewed': 'Not Renewal',
+  Hot: 'Hot',
+  Warm: 'Warm',
+};
 
 type ProductInterested = LeadProductInterestedRow & {
   /** Status already saved on the lead. Follow-up choices are based on this, not the value being edited. */
@@ -75,12 +83,10 @@ function normalizeProductLineStatus(status?: string): string {
   return s;
 }
 
-function followUpStatusOptions(savedStatus?: string, saleType?: string): string[] {
+function followUpStatusOptions(_savedStatus?: string, saleType?: string): string[] {
   if (saleType === 'renewal') return [...RENEWAL_LINE_STATUSES];
-  const status = normalizeProductLineStatus(savedStatus);
-  if (status === 'Hot') return ['Hot', 'Not Interested'];
-  if (status === 'Warm') return ['Warm', 'Hot', 'Not Interested'];
-  return [...ALL_FOLLOWUP_STATUSES];
+  if (saleType === 'cross_sale') return [...CROSS_SALE_LINE_STATUSES];
+  return [...CROSS_SALE_LINE_STATUSES];
 }
 
 function deriveLeadPriorityFromDealProducts(products: { status?: string }[]): string | null {
@@ -229,7 +235,7 @@ function priorityTone(p?: string): Tone {
   return toneFor(p);
 }
 
-export default function LeadFollowupScreen({ navigation }: any) {
+export default function LeadFollowupScreen({ navigation, route }: any) {
   // Bottom sheets stay above the phone's navigation bar.
   const sheetBottom = useSafeAreaInsets().bottom;
   const { user } = useAuth();
@@ -249,6 +255,7 @@ export default function LeadFollowupScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
   const [showUpdateModal, setShowUpdateModal] = useState(false);
   const [showHistoryModal, setShowHistoryModal] = useState(false);
+  const [autoOpenedLeadId, setAutoOpenedLeadId] = useState('');
   /** School whose "Request field work approval" form is open (from the locked follow-up buttons). */
   const [approvalSchool, setApprovalSchool] = useState<VisitSchool | null>(null);
 
@@ -500,15 +507,45 @@ export default function LeadFollowupScreen({ navigation }: any) {
       follow_up_date: '',
       remarks: '',
       productsInterested: leadProductsToInterestedRows(lead).map((row) => {
-        const savedStatus =
+        const renewal =
           row.sale_type === 'renewal'
-            ? row.status || 'Warm'
+            ? ['Renewed', 'Not Renewed']
+            : row.sale_type === 'cross_sale'
+              ? ['Hot', 'Warm']
+              : null;
+        const raw =
+          row.sale_type === 'renewal'
+            ? row.status || 'Renewed'
             : normalizeProductLineStatus(row.status) || row.status || 'Warm';
+        const savedStatus = renewal && !renewal.includes(raw) ? renewal[0] : raw;
         return { ...row, status: savedStatus, savedStatus };
       }),
     });
     setShowUpdateModal(true);
   };
+
+  // Clients → Renewal: open follow-up for the selected school’s renewal lead.
+  useEffect(() => {
+    const leadId = String(route?.params?.leadId || '').trim();
+    const shouldOpen = String(route?.params?.open || '') === '1';
+    if (!leadId || !shouldOpen || loading || autoOpenedLeadId === leadId) return;
+    const openLead = async () => {
+      try {
+        const fromList = allLeads.find((lead) => String(lead._id) === leadId);
+        const lead = fromList || (await apiService.get(`/leads/${leadId}`));
+        if (!lead?._id) {
+          Alert.alert('Not found', 'Renewal lead not found on Lead page.');
+          return;
+        }
+        openUpdateModal({ ...lead, sourceType: lead.sourceType || 'lead' });
+        setAutoOpenedLeadId(leadId);
+        navigation?.setParams?.({ leadId: undefined, open: undefined });
+      } catch (e: any) {
+        Alert.alert('Error', e?.response?.data?.message || e?.message || 'Could not open the renewal lead.');
+      }
+    };
+    void openLead();
+  }, [route?.params?.leadId, route?.params?.open, loading, allLeads, autoOpenedLeadId]);
 
   const closeUpdateModal = () => {
     setShowUpdateModal(false);
@@ -921,6 +958,7 @@ export default function LeadFollowupScreen({ navigation }: any) {
                   day={fieldDay.day}
                   reload={fieldDay.reload}
                   school={{ schoolName: lead.school_name || 'School', schoolCode: lead.school_code || undefined, leadId: lead._id }}
+                  forFollowUpLead
                 />
               </View>
 
@@ -1114,9 +1152,10 @@ export default function LeadFollowupScreen({ navigation }: any) {
                     updateForm.productsInterested.map((product, index) => {
                       const priced = PRICED_LINE_STATUSES.has(product.status);
                       const isNewCrossSale = product.sale_type === 'cross_sale' && !product.savedStatus;
-                      const statusOptions = isNewCrossSale
-                        ? [...ALL_FOLLOWUP_STATUSES]
-                        : followUpStatusOptions(product.savedStatus || product.status, product.sale_type);
+                      const statusOptions = followUpStatusOptions(
+                        product.savedStatus || product.status,
+                        product.sale_type || (isNewCrossSale ? 'cross_sale' : undefined),
+                      );
                       const detail = lineDetailLabel(product);
                       return (
                         <View key={`pi-${index}`} style={styles.productRowCard}>
@@ -1148,7 +1187,7 @@ export default function LeadFollowupScreen({ navigation }: any) {
                                     : styles.saleTypeCrossSale,
                                 ]}
                               >
-                                {product.sale_type === 'renewal' ? 'Renewal' : 'Cross-Sale'}
+                                {product.sale_type === 'renewal' ? 'Previous product' : 'Other product'}
                               </Text>
                               {detail ? (
                                 <Text style={styles.lineDetailText} numberOfLines={2}>
@@ -1161,7 +1200,10 @@ export default function LeadFollowupScreen({ navigation }: any) {
                             label="Status"
                             value={product.status}
                             onValueChange={(v) => changeInterestedStatus(index, v)}
-                            items={statusOptions.map((st) => ({ label: st, value: st }))}
+                            items={statusOptions.map((st) => ({
+                              label: STATUS_LABELS[st] || st,
+                              value: st,
+                            }))}
                           />
                           <View style={styles.numbersRow}>
                             <View style={styles.numberCell}>

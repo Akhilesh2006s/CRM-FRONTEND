@@ -76,7 +76,10 @@ export default function ActiveEmployeesPage() {
   const [recovery, setRecovery] = useState<{ id: string; name: string } | null>(null)
   const [recoveryTarget, setRecoveryTarget] = useState('')
   const [recoveryResult, setRecoveryResult] = useState('')
-  const [issuedPassword, setIssuedPassword] = useState<{ name: string; password: string } | null>(null)
+  const [passwordReset, setPasswordReset] = useState<{ id: string; name: string } | null>(null)
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [passwordBusy, setPasswordBusy] = useState(false)
   const [recoveryBusy, setRecoveryBusy] = useState(false)
   
   // Get current user to check role
@@ -110,16 +113,37 @@ export default function ActiveEmployeesPage() {
     load()
   }, [])
 
-  const resetPassword = async (id: string, name: string) => {
-    if (!confirm(`Create a new temporary password for ${name}? Their phone stays linked. The password is shown once.`)) return
+  const openPasswordReset = (id: string, name: string) => {
+    setPasswordReset({ id, name })
+    setNewPassword('')
+    setConfirmPassword('')
+  }
+
+  const resetPassword = async () => {
+    if (!passwordReset) return
+    const password = newPassword.trim()
+    if (password.length < 6) {
+      toast.error('New password must be at least 6 characters')
+      return
+    }
+    if (password !== confirmPassword.trim()) {
+      toast.error('Passwords do not match')
+      return
+    }
+    setPasswordBusy(true)
     try {
-      const data = await apiRequest<{ temporaryPassword?: string }>(`/employees/${id}/reset-password`, { method: 'PUT', body: JSON.stringify({}) })
-      const temporaryPassword = data?.temporaryPassword || ''
-      if (!temporaryPassword) throw new Error('No temporary password was returned')
-      setIssuedPassword({ name, password: temporaryPassword })
-      load()
+      await apiRequest(`/employees/${passwordReset.id}/reset-password`, {
+        method: 'PUT',
+        body: JSON.stringify({ newPassword: password }),
+      })
+      toast.success(`Password updated for ${passwordReset.name}. They can sign in with the new password.`)
+      setPasswordReset(null)
+      setNewPassword('')
+      setConfirmPassword('')
     } catch (e: any) {
       toast.error(e?.message || 'Failed to reset password')
+    } finally {
+      setPasswordBusy(false)
     }
   }
 
@@ -289,7 +313,7 @@ export default function ActiveEmployeesPage() {
                             <Pencil className="w-3 h-3 mr-1" />
                             Edit
                           </Button>
-                          <Button size="sm" variant="secondary" onClick={() => resetPassword(e._id, e.name)}>
+                          <Button size="sm" variant="secondary" onClick={() => openPasswordReset(e._id, e.name)}>
                             Reset Password
                           </Button>
                         </Can>
@@ -357,17 +381,34 @@ export default function ActiveEmployeesPage() {
         </div>
       )}
 
-      <Dialog open={Boolean(issuedPassword)} onOpenChange={(open) => !open && setIssuedPassword(null)}>
+      <Dialog open={Boolean(passwordReset)} onOpenChange={(open) => !open && !passwordBusy && setPasswordReset(null)}>
         <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>
-            <DialogTitle>Temporary password for {issuedPassword?.name}</DialogTitle>
+            <DialogTitle>Reset password for {passwordReset?.name}</DialogTitle>
             <DialogDescription>
-              Copy it now. It is not stored or shown again, and it expires in 24 hours. The employee must choose a new password at the next sign-in. The phone stays linked.
+              Enter the new password. The employee signs in with their company number and this password. Their data and phone stay unchanged.
             </DialogDescription>
           </DialogHeader>
-          <Input readOnly value={issuedPassword?.password || ''} onFocus={(e) => e.currentTarget.select()} />
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="New password (min 6 characters)"
+          />
+          <Input
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') void resetPassword() }}
+            placeholder="Confirm new password"
+          />
           <DialogFooter>
-            <Button onClick={() => setIssuedPassword(null)}>Close</Button>
+            <Button variant="outline" onClick={() => setPasswordReset(null)} disabled={passwordBusy}>Cancel</Button>
+            <Button onClick={() => void resetPassword()} disabled={passwordBusy || !newPassword.trim() || !confirmPassword.trim()}>
+              {passwordBusy ? 'Resetting…' : 'Reset'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -36,12 +36,16 @@ export const FIELD_APPROVAL_LABELS = {
 /** Today's field day (Start Day, open school visit), loaded once per screen and on focus. */
 export function useFieldDay() {
   const [day, setDay] = useState<FieldDayState>(null);
+  const [loading, setLoading] = useState(true);
   const reload = useCallback(async () => {
+    setLoading(true);
     try {
       const data = await apiService.get('/field-day/today');
       setDay(data || null);
     } catch {
       setDay(null);
+    } finally {
+      setLoading(false);
     }
   }, []);
   useFocusEffect(
@@ -49,7 +53,7 @@ export function useFieldDay() {
       void reload();
     }, [reload])
   );
-  return { day, reload };
+  return { day, reload, loading };
 }
 
 export const sameSchool = (v: OpenVisit, s: VisitSchool) =>
@@ -211,12 +215,15 @@ export default function SchoolVisitActions({
   day,
   reload,
   formShown,
+  forFollowUpLead = false,
 }: {
   school: VisitSchool;
   day: FieldDayState;
   reload: () => Promise<void>;
   /** The parent already shows the visit form for this school. */
   formShown?: boolean;
+  /** Follow-up Leads: hide Purpose of visit / Training on the embedded visit form. */
+  forFollowUpLead?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
@@ -282,7 +289,14 @@ export default function SchoolVisitActions({
     body = formShown ? (
       <Text style={styles.note}>Checked in. Fill the visit form and tap Submit & Check Out.</Text>
     ) : (
-      <SchoolVisitForm visitId={visit._id} schoolName={visit.schoolName} inboundLeg={visit.inboundLeg} history={[]} onDone={reload} />
+      <SchoolVisitForm
+        visitId={visit._id}
+        schoolName={visit.schoolName}
+        inboundLeg={visit.inboundLeg}
+        history={[]}
+        onDone={reload}
+        forFollowUpLead={forFollowUpLead}
+      />
     );
   } else if (visit) {
     body = <Text style={styles.note}>Checked in at {visit.schoolName}. Check out there first.</Text>;

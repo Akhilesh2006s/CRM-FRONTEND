@@ -4,6 +4,8 @@ import DateTimePicker from '../ui/SafeDateTimePicker';
 
 const timeLabel = (d: Date) => d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
 const dayLabel = (d: Date) => d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+const hhmm = (d: Date) =>
+  `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 /**
  * A forgotten school check-out or End Day. The employee must enter the reason and the
@@ -26,13 +28,18 @@ export default function MissedExitCard({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const pickTime = (date?: Date) => {
-    if (Platform.OS !== 'ios') setPicking(false);
-    if (!date) return;
-    // Same calendar day as the check-in; only the time is chosen.
+  const applyTime = (hours: number, minutes: number) => {
     const next = new Date(start);
-    next.setHours(date.getHours(), date.getMinutes(), 0, 0);
+    next.setHours(hours, minutes, 0, 0);
     setExit(next);
+    setError('');
+  };
+
+  const pickTime = (event: { type?: string } | undefined, date?: Date) => {
+    if (Platform.OS !== 'ios' || event?.type === 'dismissed') setPicking(false);
+    if (event?.type === 'dismissed' || !date) return;
+    applyTime(date.getHours(), date.getMinutes());
+    if (Platform.OS === 'ios') setPicking(false);
   };
 
   const submit = async () => {
@@ -68,24 +75,57 @@ export default function MissedExitCard({
         maxLength={500}
       />
       <Text style={styles.label}>Actual exit time *</Text>
-      <TouchableOpacity style={styles.input} onPress={() => setPicking(true)} accessibilityRole="button">
-        <Text style={exit ? styles.value : styles.placeholder}>{exit ? timeLabel(exit) : 'Tap to select the time'}</Text>
-      </TouchableOpacity>
-      {picking ? (
+      {Platform.OS === 'web' ? (
+        // Native clock / RN DateTimePicker does not work on Expo web — use HTML time input.
+        React.createElement('input', {
+          type: 'time',
+          value: exit ? hhmm(exit) : '',
+          onChange: (e: any) => {
+            const value = String(e?.target?.value || '');
+            if (!value) {
+              setExit(null);
+              return;
+            }
+            const [h, m] = value.split(':').map(Number);
+            if (!Number.isFinite(h) || !Number.isFinite(m)) return;
+            applyTime(h, m);
+          },
+          style: {
+            width: '100%',
+            boxSizing: 'border-box',
+            padding: '10px 12px',
+            border: '1px solid #DCE3EC',
+            borderRadius: 10,
+            fontSize: 15,
+            minHeight: 48,
+            color: '#1E293B',
+            backgroundColor: '#FFFFFF',
+          },
+        })
+      ) : (
         <View>
-          <DateTimePicker
-            value={exit || start}
-            mode="time"
-            display={Platform.OS === 'ios' ? 'spinner' : 'default'}
-            onChange={(_, date) => pickTime(date)}
-          />
-          {Platform.OS === 'ios' ? (
-            <TouchableOpacity onPress={() => setPicking(false)}>
-              <Text style={styles.link}>Done</Text>
-            </TouchableOpacity>
+          <TouchableOpacity style={styles.input} onPress={() => setPicking(true)} accessibilityRole="button">
+            <Text style={exit ? styles.value : styles.placeholder}>
+              {exit ? timeLabel(exit) : 'Tap to select the time'}
+            </Text>
+          </TouchableOpacity>
+          {picking ? (
+            <View>
+              <DateTimePicker
+                value={exit || start}
+                mode="time"
+                display={Platform.OS === 'ios' ? 'spinner' : 'default'}
+                onChange={pickTime}
+              />
+              {Platform.OS === 'ios' ? (
+                <TouchableOpacity onPress={() => setPicking(false)}>
+                  <Text style={styles.link}>Done</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
           ) : null}
         </View>
-      ) : null}
+      )}
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <TouchableOpacity style={[styles.button, busy && { opacity: 0.6 }]} onPress={submit} disabled={busy}>
         {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Submit</Text>}

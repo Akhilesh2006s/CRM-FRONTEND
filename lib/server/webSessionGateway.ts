@@ -70,9 +70,9 @@ export async function forwardWebLogin(
   if (!secret || !backendUrl) return UNAVAILABLE
 
   const body = requestBody && typeof requestBody === 'object' ? requestBody as Record<string, unknown> : {}
-  const mobile = typeof body.mobile === 'string' ? body.mobile : ''
-  const password = typeof body.password === 'string' ? body.password : ''
-  if (mobile.length > 32 || password.length > 200) {
+  const mobile = typeof body.mobile === 'string' ? body.mobile.trim() : ''
+  const password = typeof body.password === 'string' ? body.password.trim() : ''
+  if (!mobile || !password || mobile.length > 32 || password.length > 200) {
     return { status: 400, body: { message: 'Official company number and password are required' } }
   }
 

@@ -57,8 +57,12 @@ test('explicit local mode fails closed on native and localhost web', () => {
   }
 });
 
-test('Expo localhost web retains its implicit local API when explicit local mode is off', () => {
-  assert.equal(load(transform('web', true), {}, 'localhost').DEV_API_URL, 'http://localhost:5001/api');
+test('Expo localhost web uses the configured API when explicit local mode is off', () => {
+  assert.equal(load(transform('web', true), {}, 'localhost').DEV_API_URL, 'https://api.vedutech.com/api');
+  assert.equal(
+    load(transform('web', true), { [urlKey]: 'https://api.vedutech.com/api' }, 'localhost').DEV_API_URL,
+    'https://api.vedutech.com/api',
+  );
 });
 
 test('Expo release Babel transform keeps the production default and inlines an explicit release URL', () => {

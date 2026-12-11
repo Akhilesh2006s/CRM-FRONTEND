@@ -28,8 +28,9 @@ export default function EmployeesActiveScreen({ navigation }: any) {
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [grantFor, setGrantFor] = useState<{ id: string; name: string } | null>(null);
-  const [grantTarget, setGrantTarget] = useState('');
+  const [passwordFor, setPasswordFor] = useState<{ id: string; name: string } | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
 
   const loadData = useCallback(async () => {
     try {
@@ -55,44 +56,32 @@ export default function EmployeesActiveScreen({ navigation }: any) {
     loadData();
   };
 
-  const resetPassword = (id: string, name: string) => {
-    showConfirm(
-      'Reset Password',
-      `Create a new temporary password for ${name}? Their phone stays linked. The password is shown once.`,
-      async () => {
-        try {
-          setBusyId(id);
-          const data = await apiService.put(`/employees/${id}/reset-password`, {});
-          const temporaryPassword = data?.temporaryPassword;
-          if (!temporaryPassword) throw new Error('No temporary password was returned');
-          showAlert('Temporary password', `Copy this now. It will not be shown again and expires in 24 hours.\n\n${temporaryPassword}`);
-          loadData();
-        } catch (e: any) {
-          showAlert('Error', e?.message || 'Failed to reset password');
-        } finally {
-          setBusyId(null);
-        }
-      },
-      'Reset',
-    );
+  const openPasswordReset = (id: string, name: string) => {
+    setPasswordFor({ id, name });
+    setNewPassword('');
+    setConfirmPassword('');
   };
 
-  const issueRecovery = async () => {
-    if (!grantFor || !grantTarget.trim()) return;
+  const resetPassword = async () => {
+    if (!passwordFor) return;
+    const password = newPassword.trim();
+    if (password.length < 6) {
+      showAlert('Error', 'New password must be at least 6 characters');
+      return;
+    }
+    if (password !== confirmPassword.trim()) {
+      showAlert('Error', 'Passwords do not match');
+      return;
+    }
     try {
-      setBusyId(grantFor.id);
-      const result = await apiService.post(`/employees/${grantFor.id}/recovery-grant`, { target: grantTarget.trim() }) as {
-        code?: string;
-        message?: string;
-      };
-      showAlert(
-        'Recovery code',
-        `${result.code}\n\n${result.message || 'It works once and expires in 15 minutes. It is shown only now.'}`,
-      );
-      setGrantFor(null);
-      setGrantTarget('');
+      setBusyId(passwordFor.id);
+      await apiService.put(`/employees/${passwordFor.id}/reset-password`, { newPassword: password });
+      showAlert('Success', `Password updated for ${passwordFor.name}. They can sign in with the new password.`);
+      setPasswordFor(null);
+      setNewPassword('');
+      setConfirmPassword('');
     } catch (e: any) {
-      showAlert('Error', e?.message || 'Failed to create recovery code');
+      showAlert('Error', e?.message || 'Failed to reset password');
     } finally {
       setBusyId(null);
     }
@@ -177,18 +166,35 @@ export default function EmployeesActiveScreen({ navigation }: any) {
         contentContainerStyle={styles.contentContainer}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        {grantFor ? (
+        {passwordFor ? (
           <Card>
-            <CardTitle title={`Recovery code for ${grantFor.name}`} />
+            <CardTitle title={`Reset password for ${passwordFor.name}`} />
             <Text style={styles.count}>
-              Enter the phone ID or installation code shown on that phone. The code works once and expires in 15 minutes.
+              Enter the new password. The employee signs in with their company number and this password.
             </Text>
-            <WebInput value={grantTarget} onChangeText={setGrantTarget} placeholder="Phone ID or installation code" />
+            <WebInput
+              value={newPassword}
+              onChangeText={setNewPassword}
+              placeholder="New password (min 6 characters)"
+              secureTextEntry
+              autoCapitalize="none"
+            />
+            <WebInput
+              value={confirmPassword}
+              onChangeText={setConfirmPassword}
+              placeholder="Confirm new password"
+              secureTextEntry
+              autoCapitalize="none"
+            />
             <ActionRow>
-              <TouchableOpacity style={[styles.btn, styles.btnPrimary]} onPress={issueRecovery} disabled={busyId === grantFor.id}>
-                <Text style={styles.btnPrimaryText}>{busyId === grantFor.id ? 'Creating…' : 'Create code'}</Text>
+              <TouchableOpacity
+                style={[styles.btn, styles.btnPrimary]}
+                onPress={resetPassword}
+                disabled={busyId === passwordFor.id}
+              >
+                <Text style={styles.btnPrimaryText}>{busyId === passwordFor.id ? 'Resetting…' : 'Reset'}</Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.btn} onPress={() => setGrantFor(null)}>
+              <TouchableOpacity style={styles.btn} onPress={() => setPasswordFor(null)} disabled={busyId === passwordFor.id}>
                 <Text style={styles.btnText}>Cancel</Text>
               </TouchableOpacity>
             </ActionRow>
@@ -226,29 +232,20 @@ export default function EmployeesActiveScreen({ navigation }: any) {
                 {!isCoordinator ? (
                   <TouchableOpacity
                     style={styles.btn}
-                    onPress={() => resetPassword(e._id, e.name)}
+                    onPress={() => openPasswordReset(e._id, e.name)}
                     disabled={busyId === e._id}
                   >
                     <Text style={styles.btnText}>Reset Password</Text>
                   </TouchableOpacity>
                 ) : null}
                 {!isCoordinator && canResetDevice ? (
-                  <>
-                    <TouchableOpacity
-                      style={styles.btn}
-                      onPress={() => resetDevice(e._id, e.name)}
-                      disabled={busyId === e._id}
-                    >
-                      <Text style={styles.btnText}>Reset Device</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.btn}
-                      onPress={() => { setGrantFor({ id: e._id, name: e.name }); setGrantTarget(''); }}
-                      disabled={busyId === e._id}
-                    >
-                      <Text style={styles.btnText}>Recovery code</Text>
-                    </TouchableOpacity>
-                  </>
+                  <TouchableOpacity
+                    style={styles.btn}
+                    onPress={() => resetDevice(e._id, e.name)}
+                    disabled={busyId === e._id}
+                  >
+                    <Text style={styles.btnText}>Reset Device</Text>
+                  </TouchableOpacity>
                 ) : null}
                 {!isCoordinator ? (
                   <TouchableOpacity
