@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { apiRequest } from '@/lib/api'
+import { decodePolyline, type DayRoute } from '@/lib/routeMapHtml'
 import { toast } from 'sonner'
 
 type Row = {
@@ -64,6 +65,7 @@ export default function LiveLocationsPage() {
   const [onlyStarted, setOnlyStarted] = useState(true)
   const [selected, setSelected] = useState<Row | null>(null)
   const [address, setAddress] = useState('')
+  const [routes, setRoutes] = useState<DayRoute[]>([])
   const mapEl = useRef<HTMLDivElement>(null)
   const map = useRef<any>(null)
   const layer = useRef<any>(null)
@@ -96,6 +98,25 @@ export default function LiveLocationsPage() {
       ),
     [rows, q, onlyStarted]
   )
+  const shownKey = shown.map((r) => r.employeeId).join('|')
+
+  useEffect(() => {
+    if (!shownKey) {
+      setRoutes([])
+      return
+    }
+    let alive = true
+    Promise.all(
+      shownKey.split('|').map((id) =>
+        apiRequest<DayRoute>(`/tracking/${id}/day-route`).catch(() => null)
+      )
+    ).then((list) => {
+      if (alive) setRoutes(list.filter((route): route is DayRoute => !!route && route.legs.length > 0))
+    })
+    return () => {
+      alive = false
+    }
+  }, [shownKey])
 
   useEffect(() => {
     let alive = true
@@ -112,6 +133,23 @@ export default function LiveLocationsPage() {
         }
         layer.current.clearLayers()
         const points: [number, number][] = []
+        routes.forEach((route) => {
+          const gps = (route.points || [])
+            .filter((p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude))
+            .map((p) => [p.latitude, p.longitude] as [number, number])
+          if (gps.length > 1) {
+            L.polyline(gps, { color: '#1A73E8', weight: 5, opacity: 0.8 }).addTo(layer.current)
+            points.push(...gps)
+          }
+          route.legs.forEach((leg) => {
+            const encoded = leg.road?.car?.polyline || leg.road?.bike?.polyline || ''
+            const road = encoded ? decodePolyline(encoded) : []
+            if (road.length > 1) {
+              L.polyline(road, { color: '#F7941D', weight: 5, opacity: 0.95 }).addTo(layer.current)
+              points.push(...(road as [number, number][]))
+            }
+          })
+        })
         shown.forEach((r) => {
           const { latitude, longitude } = r.lastLocation || ({} as Row['lastLocation'])
           if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return
@@ -128,7 +166,7 @@ export default function LiveLocationsPage() {
     return () => {
       alive = false
     }
-  }, [shown])
+  }, [shown, routes])
 
   useEffect(() => {
     setAddress('')
@@ -149,8 +187,8 @@ export default function LiveLocationsPage() {
         <div className="mr-auto">
           <h1 className="text-2xl font-semibold text-neutral-900">Live Locations</h1>
           <p className="text-sm text-neutral-600 mt-1">
-            Click a pin for the employee&apos;s current location, battery and GPS status. Green = GPS on, red = GPS off or no location for 15
-            minutes.
+            Green pin = GPS on, red = GPS off. Blue line = where they actually travelled. Orange line = the shortest road between the day
+            start and each school.
           </p>
         </div>
         <label className="flex items-center gap-2 text-sm">
@@ -205,6 +243,16 @@ export default function LiveLocationsPage() {
                     }`
                   : 'Not started / ended'}
               </Info>
+              {(() => {
+                const route = routes.find((r) => String(r.employee?._id || '') === selected.employeeId)
+                if (!route?.roadKm) return null
+                return (
+                  <Info label="Shortest road">
+                    Bike {route.roadKm.bike ?? '–'} km · Car {route.roadKm.car ?? '–'} km
+                    <div className="text-xs text-neutral-500">Orange line on the map. GPS travelled {route.km} km (blue line).</div>
+                  </Info>
+                )
+              })()}
             </>
           ) : (
             <p className="text-neutral-500">Click a pin on the map, or an employee below.</p>
@@ -216,10 +264,7 @@ export default function LiveLocationsPage() {
               shown.map((r) => (
                 <button
                   key={r.employeeId}
-                  onClick={() => {
-                    setSelected(r)
-                    map.current?.setView([r.lastLocation.latitude, r.lastLocation.longitude], 15)
-                  }}
+                  onClick={() => setSelected(r)}
                   className={`flex w-full items-center justify-between rounded px-2 py-1 text-left hover:bg-neutral-50 ${
                     selected?.employeeId === r.employeeId ? 'bg-sky-50' : ''
                   }`}

@@ -19,10 +19,10 @@ export type RouteLeg = {
   /** Google Maps Embed URL showing this leg on the roads. */
   embedUrl?: string | null
 }
-export type RoadLeg = { km: number; minutes: number }
+export type RoadLeg = { km: number; minutes: number; polyline?: string }
 export type DayRoute = {
   day: string
-  employee?: { name?: string }
+  employee?: { _id?: string; name?: string }
   km: number
   pointCount: number
   signInAt?: string | null
@@ -46,7 +46,44 @@ export function legKmText(leg: RouteLeg) {
   return `${leg.km} km (GPS)`
 }
 
-/** Headline km: Google road km by Bike / Car when available, else GPS km. */
+/** Google-style encoded polyline (OpenRouteService) to [lat, lng] pairs. */
+export function decodePolyline(encoded: string): number[][] {
+  const coords: number[][] = []
+  let index = 0
+  let lat = 0
+  let lng = 0
+  while (index < encoded.length) {
+    let shift = 0
+    let result = 0
+    let byte = 0
+    do {
+      byte = encoded.charCodeAt(index++) - 63
+      result |= (byte & 0x1f) << shift
+      shift += 5
+    } while (byte >= 0x20)
+    lat += result & 1 ? ~(result >> 1) : result >> 1
+    shift = 0
+    result = 0
+    do {
+      byte = encoded.charCodeAt(index++) - 63
+      result |= (byte & 0x1f) << shift
+      shift += 5
+    } while (byte >= 0x20)
+    lng += result & 1 ? ~(result >> 1) : result >> 1
+    coords.push([lat / 1e5, lng / 1e5])
+  }
+  return coords
+}
+
+function shortestRoadLines(route: DayRoute): number[][][] {
+  return route.legs
+    .map((leg) => leg.road?.car?.polyline || leg.road?.bike?.polyline || '')
+    .filter((encoded) => encoded.length > 0)
+    .map(decodePolyline)
+    .filter((line) => line.length > 1)
+}
+
+/** Headline km: shortest road km by Bike / Car when available, else GPS km. */
 export function dayKmText(route: DayRoute) {
   const r = route.roadKm
   if (r && (r.bike != null || r.car != null)) return [r.bike != null ? `Bike ${r.bike} km` : '', r.car != null ? `Car ${r.car} km` : ''].filter(Boolean).join(' · ')
@@ -75,7 +112,7 @@ export function routeMapHtml(route: DayRoute, focusLeg?: number) {
   }))
   const leg = focusLeg != null ? route.legs[focusLeg] : undefined
   const focus = leg && leg.start && leg.end ? [[leg.start.latitude, leg.start.longitude], [leg.end.latitude, leg.end.longitude]] : null
-  const data = JSON.stringify({ line, stops, focus }).replace(/</g, '\\u003c')
+  const data = JSON.stringify({ line, stops, focus, roads: shortestRoadLines(route) }).replace(/</g, '\\u003c')
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>html,body,#m{height:100%;margin:0}.pin{display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;color:#fff;font:700 12px sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}.msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:14px sans-serif;color:#64748b}</style>
@@ -86,7 +123,8 @@ var d=${data};
 var map=L.map('m',{zoomControl:true});
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(map);
 var all=[];
-if(d.line.length>1){L.polyline(d.line,{color:'#1A73E8',weight:6,opacity:0.9}).addTo(map);all=all.concat(d.line);}
+if(d.roads){d.roads.forEach(function(r){if(r.length>1){L.polyline(r,{color:'#F7941D',weight:5,opacity:0.95}).addTo(map);all=all.concat(r);}});}
+if(d.line.length>1){L.polyline(d.line,{color:'#1A73E8',weight:6,opacity:0.75}).addTo(map);all=all.concat(d.line);}
 d.stops.forEach(function(s){
   var c=s.kind==='start'?'#16A34A':(s.kind==='end'||s.kind==='last')?'#DC2626':'#7C3AED';
   L.marker([s.lat,s.lng],{icon:L.divIcon({className:'',html:'<div class="pin" style="background:'+c+'">'+s.label+'</div>',iconSize:[26,26],iconAnchor:[13,13]})}).addTo(map).bindPopup(s.text);

@@ -59,7 +59,7 @@ export function DayRouteView({ employeeId, initialDate }: { employeeId: string; 
       {route ? (
         <>
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-            <Stat icon={<RouteIcon className="h-4 w-4" />} label={route.roadKm ? 'Road distance (Google)' : 'Total travelled'} value={dayKmText(route)} />
+            <Stat icon={<RouteIcon className="h-4 w-4" />} label={route.roadKm ? 'Shortest road' : 'Total travelled'} value={dayKmText(route)} />
             <Stat icon={<MapPin className="h-4 w-4" />} label="Start Day" value={time(route.signInAt)} />
             <Stat icon={<MapPin className="h-4 w-4" />} label="End Day" value={route.signOutAt ? time(route.signOutAt) : 'Running'} />
             <Stat
@@ -84,7 +84,7 @@ export function DayRouteView({ employeeId, initialDate }: { employeeId: string; 
           </div>
           <p className="text-xs text-slate-500">
             {route.roadKm
-              ? 'Km is the shortest road distance in Google Maps from the start point to each school (by bike and by car). The same km is used in Expenses and Field Day.'
+              ? 'Orange line: shortest road between the stops. Blue line: the GPS path actually travelled. S = Start Day, numbers = schools, E = End Day.'
               : 'Blue line: the route travelled (GPS noise removed). S = Start Day, numbers = schools, E = End Day. The same km is used in Expenses and Field Day.'}
           </p>
 
