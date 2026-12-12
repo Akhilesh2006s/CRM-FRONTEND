@@ -1,5 +1,31 @@
 # Progress
 
+## 2026-12-12 — Finance approval remarks are optional
+
+- Create Expense already lets the employee leave remarks blank. The server now accepts that.
+- On Finance approval, remarks stay optional even when the final amount changes.
+- Reject still asks for remarks.
+
+## 2026-12-12 — Pending Expenses List is on every employee dashboard
+
+- Website and the app show Pending Expenses List for every employee login, including Trainer.
+- The list shows expenses assigned to that person, so a trainer can approve a BDE expense Admin delegated to them.
+- Own pending claims stay under My Expenses. The approval queue is the separate Pending Expenses List.
+
+## 2026-12-12 — Pending Expenses can reassign the first approver
+
+- On Pending Expenses List, Admin and Super Admin can assign a Pending expense to another employee.
+- After assignment, the status shows the new first approver. The earlier approver no longer has that expense.
+- Finance approval is unchanged and still starts only after the first approval.
+
+## 2026-12-12 — My Field Day shows check-in, check-out, and lead created
+
+- My Field Day lists each school visit as Checked in or Checked out, with the times, duration, and the checkout GPS point.
+- A new school lead is listed as Lead created, with the submit time and the GPS point captured on submit. It is not shown as a school visit.
+- Create New School Lead still captures location and does not check the employee in or out. It can be submitted before Start Day or after End Day, and it does not need office field-work approval.
+- If the employee is checked in at a school, a new lead cannot be created until that school is checked out.
+- Follow-up Leads stay unchanged. Submit & Check Out remains the school check-out.
+
 ## 2026-12-12 — My Field Day drops visit entries and checkout; new school lead saves from current GPS
 
 - On My Field Day, a checked-in BDE no longer sees Purpose of visit, the purpose tags, Remarks, Submit & Check Out, or Forgot to check out.

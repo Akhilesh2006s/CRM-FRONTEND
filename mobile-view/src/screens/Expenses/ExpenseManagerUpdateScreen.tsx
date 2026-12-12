@@ -157,7 +157,9 @@ export default function ExpenseManagerUpdateScreen({ navigation, route }: any) {
       if (n > start + 0.001) {
         return `approved amount cannot be more than Rs. ${start.toFixed(2)} (${expenseStage(e) === 'finance' ? 'approved at first level' : 'claimed by the employee'})`;
       }
-      if (Math.abs(n - start) > 0.001 && !form.remarks.trim()) return 'remarks are required when you change the amount';
+      if (expenseStage(e) !== 'finance' && Math.abs(n - start) > 0.001 && !form.remarks.trim()) {
+        return 'remarks are required when you change the amount';
+      }
     }
     return null;
   };
@@ -252,8 +254,7 @@ export default function ExpenseManagerUpdateScreen({ navigation, route }: any) {
           {employee?.role ? <Text style={styles.muted}> · {employee.role}</Text> : null}
         </Text>
         <Text style={styles.hint} numberOfLines={4}>
-          Approving needs an approved amount (first level) or the final amount (Finance); remarks are required to reject or to change the amount. Either
-          level can reject an item.
+          Approving needs an approved amount (first level) or the final amount (Finance). Remarks are required to reject. First-level remarks are also required when the amount changes. Finance Manager remarks are optional. Either level can reject an item.
         </Text>
       </View>
 
@@ -369,7 +370,7 @@ export default function ExpenseManagerUpdateScreen({ navigation, route }: any) {
               <WebInput
                 value={form?.remarks || ''}
                 onChangeText={(t) => setForm(exp._id, { remarks: t })}
-                placeholder={form?.decision === 'reject' ? 'Remarks (required to reject)' : 'Remarks (required if you change the amount)'}
+                placeholder={form?.decision === 'reject' ? 'Remarks (required to reject)' : stage !== 'finance' && edited ? 'Remarks (required if you change the amount)' : 'Remarks (optional)'}
                 multiline
                 style={styles.remarks}
               />

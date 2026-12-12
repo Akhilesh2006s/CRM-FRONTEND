@@ -18,7 +18,7 @@ import { getCurrentLocation } from '../../services/location';
 import { takeLivePhoto } from '../../services/photo';
 
 type TimelineEntry = {
-  kind: 'trip' | 'school';
+  kind: 'trip' | 'school' | 'lead';
   id: string;
   sequence?: number;
   schoolName?: string;
@@ -27,6 +27,10 @@ type TimelineEntry = {
   minutes: number;
   distanceKm?: number;
   active: boolean;
+  latitude?: number;
+  longitude?: number;
+  exitLatitude?: number;
+  exitLongitude?: number;
 };
 type Activity = { subject?: string; term?: string; level?: string; participants?: number; remarks?: string };
 type OpenVisit = {
@@ -73,6 +77,10 @@ const MAX_FORM_BYTES = 5 * 1024 * 1024;
 
 const time = (v?: string | null) =>
   v ? new Date(v).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }) : '—';
+const pin = (latitude?: number, longitude?: number) =>
+  Number.isFinite(latitude) && Number.isFinite(longitude)
+    ? `${Number(latitude).toFixed(5)}, ${Number(longitude).toFixed(5)}`
+    : 'Location not saved';
 const hours = (minutes: number) => {
   const m = Math.max(0, Math.round(minutes || 0));
   return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
@@ -354,14 +362,21 @@ export default function FieldDayScreen() {
           <Text style={styles.cardTitle}>Today</Text>
           {summary.timeline.map((e) => (
             <View key={`${e.kind}-${e.id}`} style={styles.timelineRow}>
-              <Text style={styles.timelineIcon}>{e.kind === 'trip' ? '🛵' : '🏫'}</Text>
+              <Text style={styles.timelineIcon}>{e.kind === 'trip' ? '🛵' : e.kind === 'lead' ? '📝' : '🏫'}</Text>
               <View style={{ flex: 1 }}>
                 <Text style={styles.timelineTitle}>
-                  {e.kind === 'trip' ? `Trip ${e.sequence || ''}` : e.schoolName}
-                  {e.active ? ' (checked in)' : ''}
+                  {e.kind === 'trip'
+                    ? `Trip ${e.sequence || ''}`
+                    : e.kind === 'lead'
+                      ? `${e.schoolName} · Lead created`
+                      : `${e.schoolName} · ${e.active ? 'Checked in' : 'Checked out'}`}
                 </Text>
                 <Text style={styles.muted}>
-                  {time(e.at)} – {e.endAt ? time(e.endAt) : 'now'} · {hours(e.minutes)}
+                  {e.kind === 'lead'
+                    ? `${time(e.at)} · Location ${pin(e.latitude, e.longitude)}`
+                    : e.kind === 'school'
+                      ? `${e.active ? `Checked in ${time(e.at)}` : `Checked in ${time(e.at)} · Checked out ${time(e.endAt || undefined)}`} · ${hours(e.minutes)}${e.active ? '' : ` · Checkout location ${pin(e.exitLatitude, e.exitLongitude)}`}`
+                      : `${time(e.at)} – ${e.endAt ? time(e.endAt) : 'now'} · ${hours(e.minutes)}`}
                   {canMonitor && e.kind === 'trip' ? ` · ${(e.distanceKm || 0).toFixed(2)} km` : ''}
                 </Text>
               </View>

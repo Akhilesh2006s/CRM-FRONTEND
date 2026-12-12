@@ -409,6 +409,19 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
       return;
     }
 
+    try {
+      const today = await apiService.get('/field-day/today');
+      if (today?.openVisit) {
+        setErrorMessage(
+          `Check out of ${today.openVisit.schoolName || 'the current school'} first, then create this lead.`,
+        );
+        return;
+      }
+    } catch (error: any) {
+      setErrorMessage(error?.message || 'Could not check school check-out status. Try again.');
+      return;
+    }
+
     void createLeadWithExpense();
   };
 

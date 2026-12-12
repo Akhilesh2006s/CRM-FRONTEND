@@ -50,10 +50,9 @@ function expenseApprovalAccess(user: AuthUserWithPermissions, pathname: string):
     return !['Vendor', 'Partner', 'Franchise'].includes(String(user.role || ''))
   }
   if (under('/dashboard/expenses/pending') || under('/dashboard/expenses/manager-update')) {
-    return (
-      ['Admin', 'Finance Manager', 'Executive Manager'].includes(String(user.role || '')) ||
-      hasPermission(user, 'expenses.pending.page.view')
-    )
+    // Every employee login can open the approval queue. The API returns only
+    // expenses routed or assigned to that person.
+    return !['Vendor', 'Partner', 'Franchise'].includes(String(user.role || ''))
   }
   return undefined
 }
@@ -164,7 +163,6 @@ export const COORDINATOR_HIDDEN_PATHS = [
   '/dashboard/employees/new',
   '/dashboard/payments/approval-pending-cash',
   '/dashboard/payments/approval-pending-cheques',
-  '/dashboard/expenses/pending',
   '/dashboard/expenses/finance-pending',
   '/dashboard/expenses/executive-manager-pending',
   '/dashboard/reports/expenses',

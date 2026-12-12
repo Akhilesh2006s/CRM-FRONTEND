@@ -216,7 +216,6 @@ function roleNavSections(user: CrmUser | null | undefined): NavSection[] {
         items: [
           { label: 'Add Lead', screen: 'LeadAdd' },
           { label: 'Followup Leads', screen: 'LeadFollowup' },
-          { label: 'My Schools', screen: 'MySchools' },
         ],
       },
       {
@@ -453,7 +452,6 @@ function roleNavSections(user: CrmUser | null | undefined): NavSection[] {
       icon: I.leads,
       items: [
         { label: 'All Leads', screen: 'LeadsList', icon: '📋' },
-        { label: 'My Schools', screen: 'MySchools', icon: '🏫' },
         { label: 'Add Lead', screen: 'LeadAdd', icon: '➕' },
         { label: 'Followup Leads', screen: 'LeadFollowup', icon: '📞' },
         { label: 'Cross-Sale Leads', screen: 'CrossSaleLeads', icon: '🔁' },
@@ -625,13 +623,7 @@ function roleNavSections(user: CrmUser | null | undefined): NavSection[] {
         { label: 'Assign Products', screen: 'ProductManagerAssign', icon: '📦' },
       ],
     });
-    const withoutLeads = sections.filter((s) => s.title !== 'Leads');
-    withoutLeads.splice(1, 0, {
-      title: 'Leads',
-      icon: I.leads,
-      items: [{ label: 'My Schools', screen: 'MySchools', icon: '🏫' }],
-    });
-    return withoutLeads;
+    return sections.filter((s) => s.title !== 'Leads');
   }
 
   return sections.filter(
@@ -772,6 +764,20 @@ export function getNavSections(user: CrmUser | null | undefined): NavSection[] {
   const permittedAdvanceLinks = advanceLinks.filter((_, index) => user?.isSuperAdmin || role === 'Super Admin'
     || user?.rbacEnabled === false || user?.permissions?.includes(advanceKeys[index]));
 
+  // Every employee login can open the approval queue. The API lists only
+  // expenses routed or assigned to that person.
+  if (!hasScreen(sections, 'ExpensePending')) {
+    const pending: NavLink = { label: 'Pending Expenses List', screen: 'ExpensePending', icon: '⏳' };
+    const expensesAt = sections.findIndex((section) => section.title === 'Expenses');
+    if (expensesAt >= 0) {
+      sections[expensesAt] = { ...sections[expensesAt], items: [pending, ...sections[expensesAt].items] };
+    } else {
+      const settingsAt = sections.findIndex((section) => section.title === 'Settings');
+      const expenses: NavSection = { title: 'Expenses', icon: I.expenses, items: [pending] };
+      sections = settingsAt >= 0 ? [...sections.slice(0, settingsAt), expenses, ...sections.slice(settingsAt)] : [...sections, expenses];
+    }
+  }
+
   // Every employee login can raise its own expenses.
   if (!hasScreen(sections, 'ExpenseCreate')) {
     const expenses: NavSection = {
@@ -842,20 +848,7 @@ export function getNavSections(user: CrmUser | null | undefined): NavSection[] {
       : [...sections, mine];
   }
   const superAdmin = role === 'Super Admin' || !!(user as { isSuperAdmin?: boolean } | null | undefined)?.isSuperAdmin;
-  return promoteMySchools(addHolidayCalendar(moveDemoVideosToMyData(addWebPortedLinks(sections, role, superAdmin))));
-}
-
-/** My Schools is its own menu section, on every login that already has the page. */
-function promoteMySchools(sections: NavSection[]): NavSection[] {
-  const link = sections.flatMap((section) => section.items).find((item) => item.screen === 'MySchools');
-  if (!link) return sections;
-  const without = sections
-    .map((section) => ({ ...section, items: section.items.filter((item) => item.screen !== 'MySchools') }))
-    .filter((section) => section.items.length > 0);
-  const mine: NavSection = { title: 'My Schools', icon: link.icon || '🏫', items: [{ ...link, label: 'My Schools' }] };
-  const leadsAt = without.findIndex((section) => section.title === 'Leads');
-  if (leadsAt >= 0) return [...without.slice(0, leadsAt + 1), mine, ...without.slice(leadsAt + 1)];
-  return [mine, ...without];
+  return addHolidayCalendar(moveDemoVideosToMyData(addWebPortedLinks(sections, role, superAdmin)));
 }
 
 /** Leave Management matches the web: ... Apply for Leave, My Leaves, Holiday Calendar. */

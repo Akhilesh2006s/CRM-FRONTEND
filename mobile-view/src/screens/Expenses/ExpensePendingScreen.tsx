@@ -46,7 +46,7 @@ const getEmployee = (e: Expense) => e.employee || e.employeeId || e.trainerId ||
 const formatAmount = (value?: number) =>
   typeof value === 'number' && Number.isFinite(value) ? value.toFixed(2) : '-';
 
-type OptionItem = { _id: string; name: string };
+type OptionItem = { _id: string; name: string; role?: string };
 
 function formatRaisedDate(dateString?: string) {
   if (!dateString) return '-';
@@ -92,6 +92,9 @@ export default function ExpensePendingScreen({ navigation }: any) {
   const [filters, setFilters] = useState({ employeeId: '', trainerId: '' });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [assignTo, setAssignTo] = useState<Record<string, string>>({});
+  const [assigningId, setAssigningId] = useState('');
+  const canAssign = user?.role === 'Admin' || user?.role === 'Super Admin' || !!user?.isSuperAdmin;
 
   const loadFilters = useCallback(async () => {
     try {
@@ -155,6 +158,24 @@ export default function ExpensePendingScreen({ navigation }: any) {
 
   // Approving needs an amount (and optional remarks) per item, so it happens on the
   // per-employee review page — same as web /dashboard/expenses/manager-update/[employeeId].
+  const assignApprover = async (expense: Expense) => {
+    const approverId = assignTo[expense._id];
+    if (!approverId) {
+      showAlert('Select approver', 'Select the employee who should give the first approval.');
+      return;
+    }
+    setAssigningId(expense._id);
+    try {
+      await apiService.put(`/expenses/${expense._id}/first-approver`, { approverId });
+      showAlert('Assigned', 'First approver updated.');
+      await loadData();
+    } catch (error: any) {
+      showAlert('Error', error?.message || 'Could not assign the first approver');
+    } finally {
+      setAssigningId('');
+    }
+  };
+
   const openReview = (expense: Expense) => {
     const emp = getEmployee(expense);
     if (!emp?._id) {
@@ -222,6 +243,25 @@ export default function ExpensePendingScreen({ navigation }: any) {
                 <InfoRow label="1st Level Amount" value={formatAmount(firstLevelAmount(expense))} />
                 <InfoRow label="Pending Months" value={getPendingMonth(expense)} />
 
+                {canAssign && expense.status === 'Pending' ? (
+                  <View style={styles.assignBox}>
+                    <WebSelect
+                      label="First approver"
+                      value={assignTo[expense._id] || ''}
+                      onValueChange={(value) => setAssignTo((current) => ({ ...current, [expense._id]: value }))}
+                      placeholder="Assign to"
+                      items={employees
+                        .filter((emp) => emp._id !== getEmployee(expense)?._id)
+                        .map((emp) => ({ value: emp._id, label: emp.role ? `${emp.name} · ${emp.role}` : emp.name }))}
+                    />
+                    <WebButton
+                      title={assigningId === expense._id ? 'Assigning...' : 'Assign'}
+                      onPress={() => assignApprover(expense)}
+                      disabled={assigningId === expense._id}
+                    />
+                  </View>
+                ) : null}
+
                 <View style={styles.actions}>
                   <View style={styles.approveBtn}>
                     <Ionicons name="checkmark-circle" size={16} color="#FFFFFF" />
@@ -272,6 +312,7 @@ const styles = StyleSheet.create({
   infoRow: { flexDirection: 'row', paddingVertical: 4, gap: 8 },
   infoLabel: { width: 120, fontSize: 13, color: colors.textTertiary },
   infoValue: { flex: 1, fontSize: 14, color: colors.textPrimary },
+  assignBox: { gap: 8, marginTop: 8 },
   actions: {
     flexDirection: 'row',
     flexWrap: 'wrap',

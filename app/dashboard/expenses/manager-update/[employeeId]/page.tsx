@@ -173,7 +173,9 @@ export default function ManagerExpenseUpdatePage() {
       if (n > startingAmount(expense) + 0.001) {
         return `approved amount cannot be more than Rs. ${startingAmount(expense).toFixed(2)} (${expenseStage(expense) === 'finance' ? 'approved at first level' : 'claimed by the employee'})`
       }
-      if (Math.abs(n - startingAmount(expense)) > 0.001 && !form.remarks.trim()) return 'remarks are required when you change the amount'
+      if (expenseStage(expense) !== 'finance' && Math.abs(n - startingAmount(expense)) > 0.001 && !form.remarks.trim()) {
+        return 'remarks are required when you change the amount'
+      }
     }
     return null
   }
@@ -357,7 +359,7 @@ export default function ManagerExpenseUpdatePage() {
           </div>
         </div>
         <p className="text-xs text-neutral-500 mt-3">
-          Approving needs an approved amount (first level) or the final amount (Finance). Remarks are required to reject an item or change its amount; they are optional when you approve the amount as it is.
+          Approving needs an approved amount (first level) or the final amount (Finance). Remarks are required to reject. First-level remarks are also required when the amount changes. Finance Manager remarks are optional.
           Either level can reject an item.
         </p>
       </Card>
@@ -499,7 +501,7 @@ export default function ManagerExpenseUpdatePage() {
                           <Textarea
                             value={form?.remarks || ''}
                             onChange={(e) => setForm(expense._id, { remarks: e.target.value })}
-                            placeholder={rejecting ? 'Remarks (required to reject)' : edited ? 'Remarks (required: amount changed)' : 'Remarks (optional)'}
+                            placeholder={rejecting ? 'Remarks (required to reject)' : expenseStage(expense) !== 'finance' && edited ? 'Remarks (required: amount changed)' : 'Remarks (optional)'}
                             className="min-h-[60px] resize-none bg-white text-sm"
                             rows={2}
                           />

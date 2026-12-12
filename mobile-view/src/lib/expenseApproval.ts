@@ -14,7 +14,7 @@ export type ExpensePerson = {
 }
 
 export type FirstLevelApprover = {
-  kind: 'tag' | 'zonal' | 'admin'
+  kind: 'tag' | 'zonal' | 'admin' | 'assigned'
   _id?: string | null
   name?: string | null
   role?: string | null

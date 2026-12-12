@@ -72,6 +72,7 @@ const getEmployee = (expense: Expense) =>
 type Employee = {
   _id: string
   name: string
+  role?: string
 }
 
 type Trainer = {
@@ -124,6 +125,9 @@ export default function ManagerPendingExpensesPage() {
   })
   const [viewing, setViewing] = useState<Expense | null>(null)
   const [role, setRole] = useState('')
+  const [assignTo, setAssignTo] = useState<Record<string, string>>({})
+  const [assigningId, setAssigningId] = useState('')
+  const canAssign = role === 'Admin' || role === 'Super Admin'
 
   useEffect(() => {
     setRole(getCurrentUser()?.role || '')
@@ -181,6 +185,27 @@ export default function ManagerPendingExpensesPage() {
 
   // Approving needs an amount and (at first level) a remark per item, so it happens on
   // the per-item review page for the employee.
+  const assignApprover = async (expense: Expense) => {
+    const approverId = assignTo[expense._id]
+    if (!approverId) {
+      toast.error('Select the employee who should give the first approval.')
+      return
+    }
+    setAssigningId(expense._id)
+    try {
+      await apiRequest(`/expenses/${expense._id}/first-approver`, {
+        method: 'PUT',
+        body: JSON.stringify({ approverId }),
+      })
+      toast.success('First approver updated')
+      await loadExpenses()
+    } catch (error: any) {
+      toast.error(error?.message || 'Could not assign the first approver')
+    } finally {
+      setAssigningId('')
+    }
+  }
+
   const openReview = (expense: Expense) => {
     const employeeId = getEmployee(expense)?._id
     if (!employeeId) {
@@ -264,19 +289,20 @@ export default function ManagerPendingExpensesPage() {
                 <TableHead className="font-semibold text-right">1st Level Amount</TableHead>
                 <TableHead className="font-semibold">Approval Status</TableHead>
                 <TableHead className="font-semibold">Action</TableHead>
+                {canAssign ? <TableHead className="font-semibold">First approver</TableHead> : null}
                 <TableHead className="font-semibold">Pending Months</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="text-center py-8 text-neutral-500">
+                  <TableCell colSpan={canAssign ? 10 : 9} className="text-center py-8 text-neutral-500">
                     Loading expenses...
                   </TableCell>
                 </TableRow>
               ) : visible.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={9} className="text-center py-8 text-neutral-500">
+                  <TableCell colSpan={canAssign ? 10 : 9} className="text-center py-8 text-neutral-500">
                     No expenses are awaiting your approval.
                   </TableCell>
                 </TableRow>
@@ -319,6 +345,39 @@ export default function ManagerPendingExpensesPage() {
                         </Button>
                       </div>
                     </TableCell>
+                    {canAssign ? (
+                      <TableCell>
+                        {expense.status === 'Pending' ? (
+                          <div className="flex items-center gap-2 min-w-[220px]">
+                            <select
+                              className="h-8 rounded border px-2 text-xs bg-white"
+                              value={assignTo[expense._id] || ''}
+                              onChange={(e) => setAssignTo((current) => ({ ...current, [expense._id]: e.target.value }))}
+                            >
+                              <option value="">Assign to</option>
+                              {employees
+                                .filter((emp) => emp._id !== getEmployee(expense)?._id)
+                                .map((emp) => (
+                                  <option key={emp._id} value={emp._id}>
+                                    {emp.name}{emp.role ? ` · ${emp.role}` : ''}
+                                  </option>
+                                ))}
+                            </select>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 px-2 text-xs"
+                              disabled={assigningId === expense._id}
+                              onClick={() => assignApprover(expense)}
+                            >
+                              Assign
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-neutral-500">—</span>
+                        )}
+                      </TableCell>
+                    ) : null}
                     <TableCell>{getPendingMonth(expense)}</TableCell>
                   </TableRow>
                 ))

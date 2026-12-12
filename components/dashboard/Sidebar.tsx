@@ -131,7 +131,7 @@ function ensureExpenseApprovalNav(
   const r = String(role || '')
   const isAdmin = r === 'Admin' || r === 'Super Admin'
   const wanted: NonNullable<NavItem['children']> = []
-  if (isAdmin || r === 'Finance Manager' || (permissions || []).includes('expenses.pending.page.view')) {
+  if (r && !NON_EMPLOYEE_NAV_ROLES.has(r)) {
     wanted.push({ label: 'Pending Expenses List', href: '/dashboard/expenses/pending' })
   }
   if (isAdmin || r === 'Finance Manager') {
