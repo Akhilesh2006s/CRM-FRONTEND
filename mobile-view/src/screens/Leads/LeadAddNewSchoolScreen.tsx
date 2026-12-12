@@ -21,18 +21,11 @@ import { WebInput, WebButton, WebSelect, WebLabel } from '../../ui/WebPrimitives
 import MessageBanner from '../../components/MessageBanner';
 import { getCurrentLocation } from '../../services/location';
 import {
-  useFieldDay,
-  openFieldDay,
-  FIELD_APPROVAL_LABELS,
-  fieldPermissionStateOf,
-} from '../../components/SchoolVisitActions';
-import {
   LEAD_PRODUCT_STATUSES,
   validateLeadStyleProducts,
   chanceForStatus,
   type LeadProductStatus,
 } from '../../lib/crm/leadProductRules';
-import type { Vehicle } from '../../lib/payableTravel';
 
 import { ymdToDmy } from '../../utils/dateFormat';
 const TERM_OPTIONS = [
@@ -81,10 +74,6 @@ function parseFollowUpDate(s: string): string | undefined {
 export default function LeadAddNewSchoolScreen({ navigation }: any) {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'Super Admin' || Boolean((user as any)?.isSuperAdmin);
-  /** BDE field create: Start Day + bike-route GPS stop for travel expense (same chain as Submit & Check Out). */
-  const needsExpenseVisit = !isSuperAdmin;
-  const { day: fieldDay, reload: reloadFieldDay, loading: fieldDayLoading } = useFieldDay();
-  const fieldPermission = fieldPermissionStateOf(fieldDay);
   const [bdeOptions, setBdeOptions] = useState<{ _id: string; name: string; zone?: string; cluster?: string }[]>([]);
   const [form, setForm] = useState({
     school_type: 'New',
@@ -420,41 +409,10 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
       return;
     }
 
-    if (needsExpenseVisit) {
-      if (fieldDayLoading) {
-        setErrorMessage('Checking Start Day status… tap Create again in a moment.');
-        void reloadFieldDay();
-        return;
-      }
-      if (fieldPermission === 'no_day') {
-        Alert.alert('Start Day first', 'Start your day first so this lead create can be recorded for travel expense.', [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Start Day', onPress: openFieldDay },
-        ]);
-        return;
-      }
-      if (fieldPermission === 'pending') {
-        setErrorMessage('Field work approval is still pending. Wait for approval, then create the lead.');
-        return;
-      }
-      if (fieldPermission === 'required' || fieldPermission === 'rejected') {
-        setErrorMessage(FIELD_APPROVAL_LABELS.needed);
-        return;
-      }
-      if (fieldDay?.openVisit) {
-        setErrorMessage(
-          `Check out of ${fieldDay.openVisit.schoolName || 'the current school'} first (Submit & Check Out), then create this lead.`,
-        );
-        return;
-      }
-      void createLeadWithExpense('Bike');
-      return;
-    }
-
-    void createLeadWithExpense(null);
+    void createLeadWithExpense();
   };
 
-  const createLeadWithExpense = async (vehicle: Vehicle | null) => {
+  const createLeadWithExpense = async () => {
     setSubmitting(true);
     try {
       const productsPayload = products
@@ -475,16 +433,10 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
           };
         });
 
-      let latitude = form.latitude ? Number(form.latitude) : undefined;
-      let longitude = form.longitude ? Number(form.longitude) : undefined;
-      let accuracy: number | undefined;
-      if (needsExpenseVisit) {
-        const here = await getCurrentLocation();
-        latitude = here.latitude;
-        longitude = here.longitude;
-        accuracy = here.accuracy;
-        setForm((f) => ({ ...f, latitude: String(here.latitude), longitude: String(here.longitude) }));
-      }
+      const here = await getCurrentLocation();
+      const latitude = here.latitude;
+      const longitude = here.longitude;
+      setForm((f) => ({ ...f, latitude: String(here.latitude), longitude: String(here.longitude) }));
 
       // Same payload as web new-school (no lead_status / priority: the backend derives them).
       const payload: Record<string, unknown> = {
@@ -520,15 +472,9 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
         assigned_to: isSuperAdmin ? form.assigned_to : user?._id,
         cluster_code: form.cluster || form.cluster_code || undefined,
       };
-      if (needsExpenseVisit && vehicle) {
-        payload.expenseVisit = true;
-        payload.vehicle = vehicle;
-        if (accuracy != null) payload.accuracy = accuracy;
-      }
 
       await apiService.post('/dc-orders/create', payload);
       setErrorMessage(null);
-      await reloadFieldDay();
       Alert.alert('Lead created', 'New school lead created successfully.');
       if (typeof navigation.replace === 'function') navigation.replace('LeadFollowup');
       else navigation.navigate('LeadFollowup');

@@ -74,7 +74,8 @@ function lastValues(history: VisitRecord[]) {
 /**
  * School visit update after check-in: purpose + remarks, the school's progress fields (all optional),
  * final remarks, then Submit — which also checks out of the school.
- * Follow-up Leads: purpose of visit and School update are hidden; purpose is stored as "Follow-up".
+ * Follow-up Leads: purpose of visit is hidden; purpose is stored as "Follow-up".
+ * School update fields are hidden on every visit form.
  */
 export default function SchoolVisitForm({
   visitId,
@@ -89,7 +90,7 @@ export default function SchoolVisitForm({
   history: VisitRecord[];
   onDone: () => Promise<void> | void;
   inboundLeg?: import('../lib/payableTravel').RouteLeg;
-  /** Follow-up Leads: hide Purpose of visit and School update; keep submit and check-out. */
+  /** Follow-up Leads: hide Purpose of visit; keep submit and check-out. */
   forFollowUpLead?: boolean;
 }) {
   const [f, setF] = useState<Record<string, string>>({});
@@ -151,30 +152,6 @@ export default function SchoolVisitForm({
           <Text style={styles.step}>Purpose of visit *</Text>
           <Chips options={VISIT_PURPOSES} value={f.purpose} onPick={(v) => toggle('purpose', v)} />
           <Field label="Remarks" value={f.remarks} onChange={(v) => set('remarks', v)} placeholder="Purpose or other details" multiline />
-        </>
-      ) : null}
-
-      {!forFollowUpLead ? (
-        <>
-      <Text style={[styles.step, { marginTop: 14 }]}>School update (fill what applies)</Text>
-
-      <Field label="Books distributed" value={f.booksDistributed} onChange={(v) => set('booksDistributed', v.replace(/[^0-9]/g, ''))} placeholder="Number of books" numeric last={last.booksDistributed} />
-
-      <Text style={styles.label}>Client verified books</Text>
-      <Chips options={YES_NO} value={f.booksVerified} onPick={(v) => toggle('booksVerified', v)} />
-      <Field value={f.booksVerifiedDetails} onChange={(v) => set('booksVerifiedDetails', v)} placeholder="Verification note" last={last.booksVerified} />
-
-      <Text style={styles.label}>Programs started</Text>
-      <Chips options={YES_NO} value={f.programStarted} onPick={(v) => toggle('programStarted', v)} />
-      {last.programStarted ? <Last item={last.programStarted} /> : null}
-
-          <Text style={styles.label}>Training</Text>
-          <Chips options={TRAINING_STATUS} value={f.trainingStatus} onPick={(v) => toggle('trainingStatus', v)} />
-          <Field value={f.trainingDetails} onChange={(v) => set('trainingDetails', v)} placeholder="Training details (topic, teachers trained…)" last={last.trainingStatus} />
-
-      <Field label="Pages completed" value={f.pagesCompleted} onChange={(v) => set('pagesCompleted', v.replace(/[^0-9]/g, ''))} placeholder="Pages completed in the program" numeric last={last.pagesCompleted} />
-
-      <Field label="Final remarks" value={f.finalRemarks} onChange={(v) => set('finalRemarks', v)} placeholder="Observations, feedback, pending work, follow-up" multiline />
         </>
       ) : null}
 

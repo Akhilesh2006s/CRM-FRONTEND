@@ -7,7 +7,6 @@ import { readAsStringAsync } from 'expo-file-system/legacy';
 import { WebButton, WebInput, WebLabel } from '../../ui/WebPrimitives';
 import { useAuth } from '../../context/AuthContext';
 import MissedExitCard from '../../components/MissedExitCard';
-import SchoolVisitForm from '../../components/SchoolVisitForm';
 import { checkInAtSchool, RouteQuoteControls } from '../../components/SchoolVisitActions';
 import { useSchoolQuote } from '../../services/payableRoute';
 import { lockedLabel, payableDayLines, type PayableDay, type RouteLeg, type Vehicle } from '../../lib/payableTravel';
@@ -295,16 +294,19 @@ export default function FieldDayScreen() {
               </Text>
             </View>
             {isTrainer ? <TrainerActivityForm visit={visit} onSaved={load} /> : null}
-            {/* BDEs check out with the visit form's Submit & Check Out; trainers after their activity. */}
-            {visit.inboundLeg && isTrainer ? <Text>{lockedLabel(visit.inboundLeg)}</Text> : null}
-            {!isTrainer ? <SchoolVisitForm visitId={visit._id} schoolName={visit.schoolName} inboundLeg={visit.inboundLeg} history={[]} onDone={load} /> : null}
-            <View style={styles.card}>
-              {isTrainer ? <WebButton title="Check Out of School" variant="destructive" onPress={onCheckOut} loading={busy === 'exit'} /> : null}
-              <TouchableOpacity onPress={() => setForgot((f) => !f)}>
-                <Text style={styles.link}>{forgot ? 'Cancel' : 'Forgot to check out? Enter the exit time'}</Text>
-              </TouchableOpacity>
-            </View>
-            {forgot ? <MissedExitCard title={visit.schoolName} startAt={visit.entryAt} onSubmit={onForgotCheckOut} /> : null}
+            {/* Trainers check out after their activity. BDE checkout stays on Follow-up Leads and the school card. */}
+            {visit.inboundLeg ? <Text>{lockedLabel(visit.inboundLeg)}</Text> : null}
+            {isTrainer ? (
+              <>
+                <View style={styles.card}>
+                  <WebButton title="Check Out of School" variant="destructive" onPress={onCheckOut} loading={busy === 'exit'} />
+                  <TouchableOpacity onPress={() => setForgot((f) => !f)}>
+                    <Text style={styles.link}>{forgot ? 'Cancel' : 'Forgot to check out? Enter the exit time'}</Text>
+                  </TouchableOpacity>
+                </View>
+                {forgot ? <MissedExitCard title={visit.schoolName} startAt={visit.entryAt} onSubmit={onForgotCheckOut} /> : null}
+              </>
+            ) : null}
           </>
         ) : (
           <View style={styles.card}>

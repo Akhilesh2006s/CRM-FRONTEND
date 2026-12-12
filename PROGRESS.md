@@ -1,5 +1,18 @@
 # Progress
 
+## 2026-12-12 — My Field Day drops visit entries and checkout; new school lead saves from current GPS
+
+- On My Field Day, a checked-in BDE no longer sees Purpose of visit, the purpose tags, Remarks, Submit & Check Out, or Forgot to check out.
+- Check in, the checked-in school, and locked road distance stay. Follow-up Leads and the school card still use Submit & Check Out.
+- Add New School saves the lead with the current GPS location. Start Day, field-work approval, and school check-in are no longer required to create the lead.
+- Follow-up Leads still requires Start Day, field-work approval on an office day, and check-in at that school.
+
+## 2026-12-12 — School visit form hides school update fields
+
+- After check-in, the visit form no longer shows School update: books distributed, client verified books, programs started, training, pages completed, or final remarks.
+- Purpose of visit still appears on My Field Day and the school card. Follow-up Leads still hide purpose.
+- Submit & Check Out is unchanged.
+
 ## 2026-12-12 — Assigned tickets open for the department the coordinator chose
 
 - Coordinator, Senior Coordinator, Admin, and Super Admin see every raised ticket and can assign or solve it.
