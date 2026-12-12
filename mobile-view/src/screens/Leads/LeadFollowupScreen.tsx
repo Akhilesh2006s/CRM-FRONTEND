@@ -52,7 +52,6 @@ const ALL_FOLLOWUP_STATUSES = ['Hot', 'Warm', 'Visit Again', 'Yet to Visit', 'No
 /** Last year's product on a renewal: renewed, not renewed, or still being discussed. */
 /** Previously purchased products: Renewal / Not Renewal (API: Renewed / Not Renewed). */
 const RENEWAL_LINE_STATUSES = ['Renewed', 'Not Renewed'] as const;
-const CROSS_SALE_LINE_STATUSES = ['Hot', 'Warm'] as const;
 const STATUS_LABELS: Record<string, string> = {
   Renewed: 'Renewal',
   'Not Renewed': 'Not Renewal',
@@ -85,8 +84,7 @@ function normalizeProductLineStatus(status?: string): string {
 
 function followUpStatusOptions(_savedStatus?: string, saleType?: string): string[] {
   if (saleType === 'renewal') return [...RENEWAL_LINE_STATUSES];
-  if (saleType === 'cross_sale') return [...CROSS_SALE_LINE_STATUSES];
-  return [...CROSS_SALE_LINE_STATUSES];
+  return [...ALL_FOLLOWUP_STATUSES];
 }
 
 function deriveLeadPriorityFromDealProducts(products: { status?: string }[]): string | null {
@@ -507,16 +505,11 @@ export default function LeadFollowupScreen({ navigation, route }: any) {
       follow_up_date: '',
       remarks: '',
       productsInterested: leadProductsToInterestedRows(lead).map((row) => {
-        const renewal =
-          row.sale_type === 'renewal'
-            ? ['Renewed', 'Not Renewed']
-            : row.sale_type === 'cross_sale'
-              ? ['Hot', 'Warm']
-              : null;
+        const renewal = row.sale_type === 'renewal' ? ['Renewed', 'Not Renewed'] : null;
         const raw =
           row.sale_type === 'renewal'
             ? row.status || 'Renewed'
-            : normalizeProductLineStatus(row.status) || row.status || 'Warm';
+            : normalizeProductLineStatus(row.status) || row.status || '';
         const savedStatus = renewal && !renewal.includes(raw) ? renewal[0] : raw;
         return { ...row, status: savedStatus, savedStatus };
       }),
@@ -643,18 +636,9 @@ export default function LeadFollowupScreen({ navigation, route }: any) {
       setModalError('Add at least one product in Products Interested');
       return;
     }
-    const illegalMove = selectedProducts.find((p) => {
-      const next = normalizeProductLineStatus(p.status) || p.status;
-      if (p.sale_type === 'renewal' || (p.sale_type === 'cross_sale' && !p.savedStatus)) return false;
-      return !followUpStatusOptions(p.savedStatus).includes(next);
-    });
-    if (illegalMove) {
-      const from = normalizeProductLineStatus(illegalMove.savedStatus) || illegalMove.savedStatus;
-      setModalError(
-        from === 'Hot'
-          ? `"${illegalMove.product_name}" is Hot. It can only stay Hot or become Not Interested.`
-          : `"${illegalMove.product_name}" is Warm. It can stay Warm, become Hot, or become Not Interested.`
-      );
+    const missingStatus = selectedProducts.find((p) => !String(p.status || '').trim());
+    if (missingStatus) {
+      setModalError(`Select a status for "${missingStatus.product_name}"`);
       return;
     }
     const incomplete = selectedProducts.find((p) => !isFollowUpProductLineComplete(p));
@@ -1266,7 +1250,7 @@ export default function LeadFollowupScreen({ navigation, route }: any) {
                   <Text style={styles.hint}>
                     {selectedLead?.lead_type === 'renewal'
                       ? "Mark each of last year's products Renewed (continues) or Not Renewed (stopped, with a reason). New products added here are Cross-Sale and follow the same rules as a new school."
-                      : 'Products are locked. Hot can only stay Hot or become Not Interested. Warm can stay Warm, become Hot, or become Not Interested. Yet to Visit can change to any status.'}
+                      : 'Pick a status for each product: Hot, Warm, Not Interested, Yet to Visit, or Visit Again. Hot / Warm need Strength, Price and Chance %.'}
                   </Text>
 
                   <Text style={styles.modalLabel}>Remarks *</Text>

@@ -24,6 +24,7 @@ type Expense = ApprovalExpense & {
   pendingMonth?: string;
   approxKms?: number;
   trackedDistanceKm?: number;
+  claimedKmDiff?: number | null;
   employeeId?: Person | null;
   trainerId?: Person | null;
   /** Backend-resolved employee: employeeId, else trainerId, else submitter */
@@ -193,7 +194,7 @@ export default function ExpenseExecutiveManagerPendingScreen({ navigation, route
             {exp.category?.toLowerCase() === 'travel' ? (
               <InfoRow
                 label="GPS KM / Employee KM"
-                value={`${Number(exp.trackedDistanceKm ?? 0).toFixed(2)} / ${exp.approxKms ? Number(exp.approxKms).toFixed(2) : '-'}`}
+                value={`${Number(exp.trackedDistanceKm ?? 0).toFixed(2)} / ${exp.approxKms ? Number(exp.approxKms).toFixed(2) : '-'}${exp.approxKms ? ` · Δ ${(exp.claimedKmDiff ?? Number(exp.approxKms) - Number(exp.trackedDistanceKm ?? 0)).toFixed(2)}` : ''}`}
               />
             ) : null}
             <InfoRow label="Raised" value={formatDateTime(exp.createdAt)} />

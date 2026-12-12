@@ -40,6 +40,7 @@ type Expense = ApprovalExpense & {
   travelFrom?: string;
   travelTo?: string;
   approxKms?: number;
+  claimedKmDiff?: number | null;
   tripId?: string;
   employeeId?: ExpensePerson | null;
   trainerId?: ExpensePerson | null;
@@ -283,6 +284,16 @@ export default function ExpenseManagerUpdateScreen({ navigation, route }: any) {
                     <Text style={styles.kmLabel}>GPS KM</Text>
                     <Text style={styles.kmValue}>{gpsKm(exp).toFixed(2)}</Text>
                     <Text style={styles.kmSub}>Start Day → End Day</Text>
+                  </View>
+                  <View style={styles.kmCell}>
+                    <Text style={styles.kmLabel}>Entered − shortest</Text>
+                    <Text style={styles.kmValue}>
+                      {exp.claimedKmDiff != null
+                        ? Number(exp.claimedKmDiff).toFixed(2)
+                        : exp.approxKms
+                          ? (Number(exp.approxKms) - gpsKm(exp)).toFixed(2)
+                          : '-'}
+                    </Text>
                   </View>
                   <View style={styles.kmCell}>
                     <Text style={styles.kmLabel}>Employee KM</Text>

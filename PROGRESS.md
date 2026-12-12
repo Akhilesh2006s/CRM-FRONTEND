@@ -1,5 +1,54 @@
 # Progress
 
+## 2026-12-12 — Assigned tickets open for the department the coordinator chose
+
+- Coordinator, Senior Coordinator, Admin, and Super Admin see every raised ticket and can assign or solve it.
+- Those ticket pages stay open for Coordinator, Senior Coordinator, and Admin even when the saved permission list is missing the inbox key.
+- Finance Manager and HR Manager can open Assigned Tickets, see only tickets assigned to them, and mark those tickets solved.
+- Senior Coordinator website menu includes View Tickets.
+
+## 2026-12-12 — Follow-up check-in popup says checked in only
+
+- After check-in from Follow-up Leads, the popup says Checked in and the school name.
+- Locked road distance and its kilometre figure are not shown in that popup or on the follow-up lead card.
+
+## 2026-12-12 — Follow-up Leads hide school update fields
+
+- Follow-up Leads no longer shows School update: books distributed, client verified books, programs started, pages completed, and final remarks.
+- Submit & Check Out stays. My Field Day still shows the school update fields.
+
+## 2026-12-12 — BDE My Field Day hides payable route details
+
+- BDE login on My Field Day no longer shows the Payable route card: planned km, reviewed GPS, payable km, pending verification lines, and each school leg.
+- Check in, school visits, and the Today list stay the same. Admin and trainer views of the payable route are unchanged.
+
+## 2026-12-12 — Edit Lead success shows as a popup
+
+- After Update Lead Details, “Lead details updated successfully.” opens in the center of the screen.
+- The popup keeps Back to Follow-up. Close returns to the edit form. The top banner is removed.
+
+## 2026-12-12 — School check-in no longer crashes on setVehicle
+
+- Follow-up and school check-in crashed with “setVehicle is not defined” after the Bike/Car picker was removed.
+- Check-in still loads the bike route preview. The missing travel-mode setter is no longer referenced.
+
+## 2026-12-12 — Follow-up Leads keep each product status
+
+- Follow-up Leads product status lists Hot, Warm, Not Interested, Yet to Visit, and Visit Again, same as Leads. Previous Hot/Warm limits are removed.
+- Each product keeps the status saved on that product. The school’s overall Hot status is not copied onto every product.
+- Website and APK follow-up forms use the same rule. Last year’s renewal products still use Renewal / Not Renewal.
+
+## 2026-12-12 — Bike route everywhere; Create Expense pays entered km
+
+- Field check-in, Field Day, and Add New School use the bike route. Bike/Car is chosen only on Create Expense.
+- Create Expense pays the kilometres entered times the Super Admin Bike or Car rate. GPS and bike shortest distance stay read-only.
+- Web and APK show entered km minus bike shortest distance on Create Expense and on manager / finance review.
+
+## 2026-12-12 — APK Add New School hides Start Day / expense banners
+
+- Add New School no longer shows Start Day or expense instructional banners on the form.
+- Start Day, Bike/Car, GPS on create, and create-time checks are unchanged.
+
 ## 2026-12-12 — Unified auth fix (web + APK)
 
 - Web and APK login trim company number and password before calling the API.

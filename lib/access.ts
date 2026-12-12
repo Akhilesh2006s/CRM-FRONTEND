@@ -298,8 +298,12 @@ export function canAccessPath(
   if (pathname === '/dashboard/complaints/raise' || pathname.startsWith('/dashboard/complaints/raise/')) {
     return true
   }
-  // Every authenticated employee may raise and view their own complaints.
-  if (pathname === '/dashboard/complaints/raise' || pathname.startsWith('/dashboard/complaints/raise/')) {
+  // Coordinator and higher authority see every raised ticket and can assign it.
+  // Finance Manager and HR Manager open only the tickets a coordinator assigned to them.
+  if (
+    ['Coordinator', 'Senior Coordinator', 'Admin', 'Finance Manager', 'HR Manager'].includes(String(user.role || '')) &&
+    (pathname === '/dashboard/complaints' || pathname.startsWith('/dashboard/complaints/'))
+  ) {
     return true
   }
   // Leave Management is on every employee dashboard (apply + My Leaves).

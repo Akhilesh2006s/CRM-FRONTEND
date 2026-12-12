@@ -97,7 +97,7 @@ export async function checkInAtSchool(school: VisitSchool, quote: RouteQuote | n
 }
 
 export function confirmSchoolCheckIn(school: VisitSchool, onDone: () => Promise<void>) {
-  const choose = async (vehicle: Vehicle) => {
+  const choose = async (vehicle: Vehicle = 'Bike') => {
     try {
       const quote = await previewSchoolRoute(school.schoolCode, vehicle);
       Alert.alert('Check in at school', quote ? lockedLabel(quote.leg, true) : 'Route distance is unavailable for this visit.', [
@@ -115,11 +115,7 @@ export function confirmSchoolCheckIn(school: VisitSchool, onDone: () => Promise<
       Alert.alert('Could not preview route', apiError(error, 'Try again.'));
     }
   };
-  Alert.alert('Choose travel mode', school.schoolName, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Bike', onPress: () => void choose('Bike') },
-    { text: 'Car', onPress: () => void choose('Car') },
-  ]);
+  void choose('Bike');
 }
 /**
  * Request field work approval for an office day: same fields as My Field Day (reason required,
@@ -227,7 +223,7 @@ export default function SchoolVisitActions({
 }) {
   const [busy, setBusy] = useState(false);
   const [requestOpen, setRequestOpen] = useState(false);
-  const [vehicle, setVehicle] = useState<Vehicle>('Bike');
+  const vehicle: Vehicle = 'Bike';
   const preview = useSchoolQuote(school.schoolCode, vehicle, fieldPermissionStateOf(day) === 'allowed' && !day?.openVisit);
   if (!day) return null;
 
@@ -247,7 +243,7 @@ export default function SchoolVisitActions({
     run(async () => {
       try {
         const visit = await checkInAtSchool(school, preview.quote);
-        Alert.alert('Checked in', visit.inboundLeg ? lockedLabel(visit.inboundLeg) : school.schoolName);
+        Alert.alert('Checked in', `You are checked in at ${school.schoolName}.`);
       } catch (error) {
         preview.refresh();
         throw error;
@@ -303,7 +299,7 @@ export default function SchoolVisitActions({
   } else {
     body = (
       <>
-      <RouteQuoteControls vehicle={vehicle} setVehicle={setVehicle} preview={preview} />
+      <RouteQuoteControls preview={preview} />
       <TouchableOpacity style={[styles.btn, styles.in]} onPress={checkIn} disabled={busy || preview.loading || !!preview.error} activeOpacity={0.8}>
         {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.btnText}>Check In</Text>}
       </TouchableOpacity>
@@ -313,14 +309,11 @@ export default function SchoolVisitActions({
   return <View style={styles.wrap}>{body}</View>;
 }
 
-export function RouteQuoteControls({ vehicle, setVehicle, preview }: {
-  vehicle: Vehicle; setVehicle: (vehicle: Vehicle) => void; preview: ReturnType<typeof useSchoolQuote>;
+export function RouteQuoteControls({ preview }: {
+  vehicle?: Vehicle; setVehicle?: (vehicle: Vehicle) => void; preview: ReturnType<typeof useSchoolQuote>;
 }) {
   return (
     <View style={styles.wrap}>
-      <TouchableOpacity onPress={() => setVehicle(vehicle === 'Bike' ? 'Car' : 'Bike')}>
-        <Text style={styles.outlineText}>Travel mode: {vehicle} · Change</Text>
-      </TouchableOpacity>
       <Text style={styles.note}>{preview.loading ? 'Loading route preview…' : preview.error ||
         (preview.quote ? lockedLabel(preview.quote.leg, true) : 'Route distance unavailable')}</Text>
       <TouchableOpacity onPress={preview.refresh}><Text style={styles.outlineText}>Refresh route preview</Text></TouchableOpacity>

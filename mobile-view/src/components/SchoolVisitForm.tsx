@@ -74,7 +74,7 @@ function lastValues(history: VisitRecord[]) {
 /**
  * School visit update after check-in: purpose + remarks, the school's progress fields (all optional),
  * final remarks, then Submit — which also checks out of the school.
- * Follow-up Leads: purpose of visit (and Training) are hidden; purpose is stored as "Follow-up".
+ * Follow-up Leads: purpose of visit and School update are hidden; purpose is stored as "Follow-up".
  */
 export default function SchoolVisitForm({
   visitId,
@@ -89,7 +89,7 @@ export default function SchoolVisitForm({
   history: VisitRecord[];
   onDone: () => Promise<void> | void;
   inboundLeg?: import('../lib/payableTravel').RouteLeg;
-  /** Follow-up Leads: hide Purpose of visit and Training; keep School update + submit flow. */
+  /** Follow-up Leads: hide Purpose of visit and School update; keep submit and check-out. */
   forFollowUpLead?: boolean;
 }) {
   const [f, setF] = useState<Record<string, string>>({});
@@ -145,7 +145,7 @@ export default function SchoolVisitForm({
 
   return (
     <View>
-      {inboundLeg ? <Text>{lockedLabel(inboundLeg)}</Text> : null}
+      {inboundLeg && !forFollowUpLead ? <Text>{lockedLabel(inboundLeg)}</Text> : null}
       {!forFollowUpLead ? (
         <>
           <Text style={styles.step}>Purpose of visit *</Text>
@@ -154,7 +154,9 @@ export default function SchoolVisitForm({
         </>
       ) : null}
 
-      <Text style={[styles.step, { marginTop: forFollowUpLead ? 0 : 14 }]}>School update (fill what applies)</Text>
+      {!forFollowUpLead ? (
+        <>
+      <Text style={[styles.step, { marginTop: 14 }]}>School update (fill what applies)</Text>
 
       <Field label="Books distributed" value={f.booksDistributed} onChange={(v) => set('booksDistributed', v.replace(/[^0-9]/g, ''))} placeholder="Number of books" numeric last={last.booksDistributed} />
 
@@ -166,17 +168,15 @@ export default function SchoolVisitForm({
       <Chips options={YES_NO} value={f.programStarted} onPick={(v) => toggle('programStarted', v)} />
       {last.programStarted ? <Last item={last.programStarted} /> : null}
 
-      {!forFollowUpLead ? (
-        <>
           <Text style={styles.label}>Training</Text>
           <Chips options={TRAINING_STATUS} value={f.trainingStatus} onPick={(v) => toggle('trainingStatus', v)} />
           <Field value={f.trainingDetails} onChange={(v) => set('trainingDetails', v)} placeholder="Training details (topic, teachers trained…)" last={last.trainingStatus} />
-        </>
-      ) : null}
 
       <Field label="Pages completed" value={f.pagesCompleted} onChange={(v) => set('pagesCompleted', v.replace(/[^0-9]/g, ''))} placeholder="Pages completed in the program" numeric last={last.pagesCompleted} />
 
       <Field label="Final remarks" value={f.finalRemarks} onChange={(v) => set('finalRemarks', v)} placeholder="Observations, feedback, pending work, follow-up" multiline />
+        </>
+      ) : null}
 
       <TouchableOpacity style={[styles.submit, saving && { opacity: 0.6 }]} onPress={submit} disabled={saving} activeOpacity={0.85}>
         {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.submitText}>Submit & Check Out</Text>}

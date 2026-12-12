@@ -536,7 +536,6 @@ export default function LeadEditScreen({ navigation, route }: any) {
       await apiService.put(updatePath, payload);
 
       setSuccessMessage('Lead details updated successfully.');
-      scrollRef.current?.scrollTo({ y: 0, animated: true });
     } catch (error: any) {
       setErrorMessage(error.message || 'Failed to update lead');
       scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -561,14 +560,6 @@ export default function LeadEditScreen({ navigation, route }: any) {
         style={styles.content}
         contentContainerStyle={styles.contentContainer}
       >
-        {successMessage && (
-          <MessageBanner
-            type="success"
-            message={successMessage}
-            actionLabel="Back to Follow-up"
-            onAction={() => navigation.navigate('LeadFollowup')}
-          />
-        )}
         {errorMessage && (
           <MessageBanner
             type="error"
@@ -873,6 +864,30 @@ export default function LeadEditScreen({ navigation, route }: any) {
           disabled={submitting}
         />
       </ScrollView>
+      <Modal
+        visible={!!successMessage}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSuccessMessage(null)}
+      >
+        <View style={styles.successOverlay}>
+          <View style={styles.successPopup}>
+            <View style={styles.successMark}>
+              <Text style={styles.successMarkText}>✓</Text>
+            </View>
+            <Text style={styles.successPopupText}>{successMessage}</Text>
+            <TouchableOpacity
+              style={styles.successPopupButton}
+              onPress={() => navigation.navigate('LeadFollowup')}
+            >
+              <Text style={styles.successPopupButtonText}>Back to Follow-up</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={() => setSuccessMessage(null)} style={styles.successPopupClose}>
+              <Text style={styles.successPopupCloseText}>Close</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScreenShell>
   );
 }
@@ -1007,4 +1022,50 @@ const styles = StyleSheet.create({
   },
   datePickerTitle: { ...typography.heading.h3, color: colors.textPrimary },
   doneText: { color: colors.primary, fontWeight: '600' },
+  successOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  successPopup: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingHorizontal: 20,
+    paddingTop: 22,
+    paddingBottom: 16,
+    alignItems: 'center',
+  },
+  successMark: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#16A34A',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  successMarkText: { color: '#FFFFFF', fontSize: 22, fontWeight: '700' },
+  successPopupText: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: '700',
+    color: '#14532D',
+    textAlign: 'center',
+    marginBottom: 16,
+  },
+  successPopupButton: {
+    backgroundColor: '#16A34A',
+    borderRadius: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+  },
+  successPopupButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 15 },
+  successPopupClose: { paddingVertical: 12 },
+  successPopupCloseText: { color: colors.textSecondary, fontWeight: '600', fontSize: 14 },
 });

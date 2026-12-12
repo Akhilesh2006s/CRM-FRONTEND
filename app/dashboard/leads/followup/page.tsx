@@ -87,13 +87,9 @@ type ProductInterested = LeadProductLineDetails & {
 
 const ALL_FOLLOWUP_STATUSES = ['Hot', 'Warm', 'Visit Again', 'Yet to Visit', 'Not Interested'] as const
 
-/** Last year's product on a renewal: Renewal / Not Renewal only. Other products: Hot / Warm. */
-function followUpStatusOptions(savedStatus?: string, saleType?: string): string[] {
+/** Last year's product on a renewal: Renewal / Not Renewal. Every other product uses the same statuses as Leads. */
+function followUpStatusOptions(_savedStatus?: string, saleType?: string): string[] {
   if (saleType === 'renewal') return renewalProductStatusOptions({ sale_type: 'renewal' })
-  if (saleType === 'cross_sale') return renewalProductStatusOptions({ sale_type: 'cross_sale' })
-  const status = normalizeProductLineStatus(savedStatus)
-  if (status === 'Hot') return ['Hot', 'Not Interested']
-  if (status === 'Warm') return ['Warm', 'Hot', 'Not Interested']
   return [...ALL_FOLLOWUP_STATUSES]
 }
 
@@ -564,12 +560,14 @@ function FollowupLeadsPageInner() {
       status: displayLeadDealPriority(lead), // Reflects per-product + deal priority
       remarks: '',
       productsInterested: leadProductsToInterestedRows(lead).map((row) => {
-        const renewalOpts = followUpStatusOptions(row.status, row.sale_type)
         const raw =
           row.sale_type === 'renewal'
             ? row.status || 'Renewed'
-            : normalizeProductLineStatus(row.status) || row.status || 'Warm'
-        const savedStatus = renewalOpts.includes(raw) ? raw : renewalOpts[0] || raw
+            : normalizeProductLineStatus(row.status) || row.status || ''
+        const savedStatus =
+          row.sale_type === 'renewal' && !followUpStatusOptions(raw, 'renewal').includes(raw)
+            ? 'Renewed'
+            : raw
         return { ...row, status: savedStatus, savedStatus }
       }),
     })
@@ -611,18 +609,9 @@ function FollowupLeadsPageInner() {
       toast.error('Add at least one product in Products Interested')
       return
     }
-    const illegalMove = selectedProducts.find((p) => {
-      const next = normalizeProductLineStatus(p.status) || p.status
-      if (p.sale_type === 'renewal' || (p.sale_type === 'cross_sale' && !p.savedStatus)) return false
-      return !followUpStatusOptions(p.savedStatus).includes(next)
-    })
-    if (illegalMove) {
-      const from = normalizeProductLineStatus(illegalMove.savedStatus) || illegalMove.savedStatus
-      toast.error(
-        from === 'Hot'
-          ? `"${illegalMove.product_name}" is Hot. It can only stay Hot or become Not Interested.`
-          : `"${illegalMove.product_name}" is Warm. It can stay Warm, become Hot, or become Not Interested.`
-      )
+    const missingStatus = selectedProducts.find((p) => !String(p.status || '').trim())
+    if (missingStatus) {
+      toast.error(`Select a status for "${missingStatus.product_name}"`)
       return
     }
     const incomplete = selectedProducts.find((p) => !isFollowUpProductLineComplete(p))
@@ -1294,10 +1283,7 @@ function FollowupLeadsPageInner() {
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                              {(product.sale_type === 'cross_sale' && !product.savedStatus
-                                ? renewalProductStatusOptions({ sale_type: 'cross_sale' })
-                                : followUpStatusOptions(product.savedStatus || product.status, product.sale_type)
-                              ).map((status) => (
+                              {followUpStatusOptions(product.savedStatus || product.status, product.sale_type).map((status) => (
                                 <SelectItem key={status} value={status}>
                                   {FOLLOW_UP_STATUS_LABELS[status] || status}
                                 </SelectItem>
@@ -1371,7 +1357,7 @@ function FollowupLeadsPageInner() {
                 <p className="text-xs text-neutral-500">
                   {selectedLead?.lead_type === 'renewal'
                     ? 'Mark each of last year\'s products Renewed (continues) or Not Renewed (stopped, with a reason). New products added here are Cross-Sale and follow the same rules as a new school.'
-                    : 'Products are locked. Hot can only stay Hot or become Not Interested. Warm can stay Warm, become Hot, or become Not Interested. Yet to Visit can change to any status.'}
+                    : 'Pick a status for each product: Hot, Warm, Not Interested, Yet to Visit, or Visit Again. Hot / Warm need Strength, Price and Chance %.'}
                 </p>
               </div>
               

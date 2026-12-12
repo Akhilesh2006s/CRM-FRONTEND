@@ -1304,9 +1304,9 @@ export function Sidebar() {
         return item
       })
   } else if (isSeniorCoordinator) {
-    // Senior Coordinator: only Dashboard, Clients (non-admin pages), Warehouse (all pages), Settings, Sign out.
+    // Senior Coordinator: Dashboard, Clients, ticket inbox, Warehouse, Settings, Sign out.
     // Reports, Payments, Training & Services, Users/Employees are removed.
-    const allowedMenuItems = ['Dashboard', 'Clients', 'Warehouse', 'Settings', 'Sign out']
+    const allowedMenuItems = ['Dashboard', 'Clients', 'View Tickets', 'Warehouse', 'Settings', 'Sign out']
     finalNav = NAV.filter(item => allowedMenuItems.includes(item.label)).map(item => {
       if (item.label === 'Clients' && item.children) {
         return {

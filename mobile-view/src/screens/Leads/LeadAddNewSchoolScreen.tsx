@@ -81,11 +81,10 @@ function parseFollowUpDate(s: string): string | undefined {
 export default function LeadAddNewSchoolScreen({ navigation }: any) {
   const { user } = useAuth();
   const isSuperAdmin = user?.role === 'Super Admin' || Boolean((user as any)?.isSuperAdmin);
-  /** BDE field create: Start Day + Bike/Car GPS stop for travel expense (same chain as Submit & Check Out). */
+  /** BDE field create: Start Day + bike-route GPS stop for travel expense (same chain as Submit & Check Out). */
   const needsExpenseVisit = !isSuperAdmin;
   const { day: fieldDay, reload: reloadFieldDay, loading: fieldDayLoading } = useFieldDay();
   const fieldPermission = fieldPermissionStateOf(fieldDay);
-  const [expenseVehicle, setExpenseVehicle] = useState<Vehicle | null>(null);
   const [bdeOptions, setBdeOptions] = useState<{ _id: string; name: string; zone?: string; cluster?: string }[]>([]);
   const [form, setForm] = useState({
     school_type: 'New',
@@ -448,11 +447,7 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
         );
         return;
       }
-      if (expenseVehicle !== 'Bike' && expenseVehicle !== 'Car') {
-        setErrorMessage('Choose Bike or Car (travel expense) below, then tap Create again.');
-        return;
-      }
-      void createLeadWithExpense(expenseVehicle);
+      void createLeadWithExpense('Bike');
       return;
     }
 
@@ -572,28 +567,6 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
           />
         )}
         <Text style={styles.mandatoryNote}>Fields marked * are required.</Text>
-        {needsExpenseVisit ? (
-          <MessageBanner
-            type={
-              fieldPermission === 'no_day' || (fieldPermission === 'allowed' && !fieldDay?.openVisit)
-                ? 'success'
-                : 'error'
-            }
-            message={
-              fieldPermission === 'no_day'
-                ? 'Start Day first. Creating this lead records GPS + Bike/Car for travel expense (like Submit & Check Out).'
-                : fieldPermission === 'pending'
-                  ? 'Field work approval is pending. You can create the lead after it is approved.'
-                  : fieldPermission === 'required' || fieldPermission === 'rejected'
-                    ? FIELD_APPROVAL_LABELS.needed
-                    : fieldDay?.openVisit
-                      ? `Check out of ${fieldDay.openVisit.schoolName || 'the current school'} first, then create this lead.`
-                      : 'Start Day is active. On create you will choose Bike or Car; GPS is recorded for expense.'
-            }
-            actionLabel={fieldPermission === 'no_day' ? 'Start Day' : undefined}
-            onAction={fieldPermission === 'no_day' ? openFieldDay : undefined}
-          />
-        ) : null}
 
         <PageSection title="School">
 
@@ -975,24 +948,6 @@ export default function LeadAddNewSchoolScreen({ navigation }: any) {
 
         {errorMessage ? (
           <MessageBanner type="error" message={errorMessage} onDismiss={clearMessages} />
-        ) : null}
-
-        {needsExpenseVisit ? (
-          <View style={styles.fieldContainer}>
-            <Text style={styles.label}>Travel mode for expense *</Text>
-            <View style={styles.vehicleRow}>
-              {(['Bike', 'Car'] as Vehicle[]).map((v) => (
-                <TouchableOpacity
-                  key={v}
-                  style={[styles.vehicleChip, expenseVehicle === v && styles.vehicleChipOn]}
-                  onPress={() => setExpenseVehicle(v)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.vehicleChipText, expenseVehicle === v && styles.vehicleChipTextOn]}>{v}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </View>
         ) : null}
 
         <WebButton

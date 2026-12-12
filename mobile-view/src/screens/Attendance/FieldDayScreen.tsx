@@ -88,6 +88,7 @@ const apiError = (e: any, fallback: string) => e?.response?.data?.message || e?.
 export default function FieldDayScreen() {
   const { user } = useAuth();
   const isTrainer = user?.role === 'Trainer';
+  const isBde = ['Executive', 'Sales BDE', 'Employee', 'BDE'].includes(String(user?.role || ''));
   // Route map, GPS distance, time at schools and working time are for Admin / Super Admin monitoring only.
   // Employees see the shortest road distance (Google Maps) and their school count.
   const canMonitor = user?.role === 'Admin' || user?.role === 'Super Admin' || user?.isSuperAdmin === true;
@@ -102,7 +103,7 @@ export default function FieldDayScreen() {
   const [searching, setSearching] = useState(false);
   const [school, setSchool] = useState<School | null>(null);
   const [forgot, setForgot] = useState(false);
-  const [vehicle, setVehicle] = useState<Vehicle>('Bike');
+  const vehicle: Vehicle = 'Bike';
   const [payable, setPayable] = useState<PayableDay | null>(null);
   const preview = useSchoolQuote(school?.schoolCode, vehicle, !!school && !day?.openVisit);
 
@@ -246,7 +247,7 @@ export default function FieldDayScreen() {
         </View>
       )}
 
-      {payable && payable.status !== 'unavailable' ? (
+      {!isBde && payable && payable.status !== 'unavailable' ? (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Payable route</Text>
           {payableDayLines(payable, day?.gpsPoints ? summary?.distanceKm : undefined).map((line, i) => <Text key={i} style={styles.muted}>{line}</Text>)}
@@ -336,7 +337,7 @@ export default function FieldDayScreen() {
                 {!searching && query.trim().length >= 2 && !schools.length ? <Text style={styles.muted}>No school found.</Text> : null}
               </>
             )}
-            {school ? <RouteQuoteControls vehicle={vehicle} setVehicle={setVehicle} preview={preview} /> : null}
+            {school ? <RouteQuoteControls preview={preview} /> : null}
             <WebButton title="Check In" onPress={onCheckIn} loading={busy === 'entry'} disabled={!school || preview.loading || !!preview.error} />
           </View>
         )

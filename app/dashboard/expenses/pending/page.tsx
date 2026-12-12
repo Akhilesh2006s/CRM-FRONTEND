@@ -61,6 +61,8 @@ type Expense = ApprovalExpense & {
   tripId?: string
   payableTravel?: FrozenTravel
   gpsDistance?: number
+  trackedDistanceKm?: number
+  claimedKmDiff?: number | null
   pendingMonth?: string
 }
 
@@ -440,7 +442,17 @@ function ExpenseDetailsDialog({
                     <DetailRow label="From" value={expense.travelFrom} />
                     <DetailRow label="To" value={expense.travelTo} />
                     <DetailRow label="Claimed Distance" value={expense.approxKms ? `${expense.approxKms} km${expense.tripId ? ' (GPS-tracked trip)' : ''}` : undefined} />
-                    <DetailRow label="GPS Distance" value={expense.gpsDistance ? `${expense.gpsDistance} km` : undefined} />
+                    <DetailRow label="Bike shortest / GPS" value={expense.trackedDistanceKm != null ? `${Number(expense.trackedDistanceKm).toFixed(2)} km` : expense.gpsDistance ? `${expense.gpsDistance} km` : undefined} />
+                    <DetailRow
+                      label="Entered − shortest"
+                      value={
+                        expense.claimedKmDiff != null
+                          ? `${Number(expense.claimedKmDiff).toFixed(2)} km`
+                          : expense.approxKms && (expense.trackedDistanceKm != null || expense.gpsDistance)
+                            ? `${(Number(expense.approxKms) - Number(expense.trackedDistanceKm ?? expense.gpsDistance)).toFixed(2)} km`
+                            : undefined
+                      }
+                    />
                     {expense.payableTravel && frozenTravelLines(expense.payableTravel).map((line, i) => <p key={i} className="text-sm">{line}</p>)}
                   </div>
                 </section>

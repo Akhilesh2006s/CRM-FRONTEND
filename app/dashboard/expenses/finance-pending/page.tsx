@@ -26,6 +26,7 @@ type Expense = ApprovalExpense & {
   pendingMonth?: string
   approxKms?: number
   trackedDistanceKm?: number
+  claimedKmDiff?: number | null
   gpsAmount?: number | null
 }
 
@@ -167,6 +168,7 @@ export default function FinancePendingExpensesPage() {
                 <TableHead className="font-semibold text-right">First-level Amount</TableHead>
                 <TableHead className="font-semibold text-right">GPS KM</TableHead>
                 <TableHead className="font-semibold text-right">Employee KM</TableHead>
+                <TableHead className="font-semibold text-right">Entered − shortest</TableHead>
                 <TableHead className="font-semibold text-right">GPS Amount</TableHead>
                 <TableHead className="font-semibold">Finance Approver</TableHead>
                 <TableHead className="font-semibold text-right">Final Amount</TableHead>
@@ -177,13 +179,13 @@ export default function FinancePendingExpensesPage() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={12} className="text-center py-8 text-neutral-500">
+                  <TableCell colSpan={13} className="text-center py-8 text-neutral-500">
                     Loading expenses...
                   </TableCell>
                 </TableRow>
               ) : visible.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={12} className="text-center py-8">
+                  <TableCell colSpan={13} className="text-center py-8">
                     <div className="flex flex-col items-center gap-2">
                       <p className="text-neutral-500 font-medium">No finance approved expenses found</p>
                       <p className="text-sm text-neutral-400">
@@ -209,6 +211,7 @@ export default function FinancePendingExpensesPage() {
                     <TableCell className="text-right">{money(expense.firstLevelApprovedAmount)}</TableCell>
                     <TableCell className="text-right">{expense.category?.toLowerCase() === 'travel' ? money(expense.trackedDistanceKm ?? 0) : '-'}</TableCell>
                     <TableCell className="text-right">{expense.category?.toLowerCase() === 'travel' ? money(expense.approxKms) : '-'}</TableCell>
+                    <TableCell className="text-right">{expense.category?.toLowerCase() === 'travel' ? money(expense.claimedKmDiff ?? (expense.approxKms != null ? Number(expense.approxKms) - Number(expense.trackedDistanceKm ?? 0) : undefined)) : '-'}</TableCell>
                     <TableCell className="text-right">{typeof expense.gpsAmount === 'number' ? money(expense.gpsAmount) : '-'}</TableCell>
                     <TableCell>{expense.approvedBy?.name || '-'}</TableCell>
                     <TableCell className="text-right font-medium">{money(expense.approvedAmount)}

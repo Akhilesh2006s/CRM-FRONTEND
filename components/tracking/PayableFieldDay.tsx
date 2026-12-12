@@ -22,7 +22,7 @@ export function PayableFieldDay({ trainer = false }: { trainer?: boolean }) {
   const [query, setQuery] = useState('')
   const [schools, setSchools] = useState<School[]>([])
   const [school, setSchool] = useState<School>()
-  const [vehicle, setVehicle] = useState<Vehicle>('Bike')
+  const vehicle: Vehicle = 'Bike'
   const [preview, setPreview] = useState<{ key: string; quote: RouteQuote | null }>()
   const [revision, refresh] = useState(0)
   const [message, setMessage] = useState('')
@@ -100,9 +100,6 @@ export function PayableFieldDay({ trainer = false }: { trainer?: boolean }) {
         <Input aria-label="Search schools" placeholder="Search schools" value={school?.schoolName ?? query}
           onChange={(e) => { setSchool(undefined); setQuery(e.target.value); setMessage(''); setSchools([]) }} />
         {school ? <>
-          <label className="text-sm">Travel mode <select value={vehicle} onChange={(e) => setVehicle(e.target.value === 'Car' ? 'Car' : 'Bike')}>
-            <option>Bike</option><option>Car</option>
-          </select></label>
           <p className="text-sm">{current ? current.quote ? lockedLabel(current.quote.leg, true) : 'Route distance unavailable' : 'Waiting for route preview'}</p>
           <Button variant="outline" onClick={() => { setMessage(''); refresh((n) => n + 1) }}>Refresh preview</Button>
           <Button disabled={busy || !current} onClick={visit}>Check in</Button>

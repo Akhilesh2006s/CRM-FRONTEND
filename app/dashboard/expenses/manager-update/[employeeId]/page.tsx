@@ -45,6 +45,7 @@ type Expense = ApprovalExpense & {
   travelFrom?: string
   travelTo?: string
   approxKms?: number
+  claimedKmDiff?: number | null
   tripId?: string
   employeeId?: ExpensePerson | null
   trainerId?: ExpensePerson | null
@@ -372,6 +373,7 @@ export default function ManagerExpenseUpdatePage() {
                 <SortHead k="category" label="Expense Type" />
                 <SortHead k="gps" label="GPS KM" />
                 <TableHead className="font-semibold whitespace-nowrap">Kms Travelled</TableHead>
+                <TableHead className="font-semibold whitespace-nowrap">Entered − shortest</TableHead>
                 <TableHead className="font-semibold">Description</TableHead>
                 <SortHead k="date" label="Date of Expense" />
                 <SortHead k="amount" label="Amount" className="text-right" />
@@ -386,13 +388,13 @@ export default function ManagerExpenseUpdatePage() {
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={14} className="text-center py-8 text-neutral-500">
+                  <TableCell colSpan={15} className="text-center py-8 text-neutral-500">
                     Loading expenses...
                   </TableCell>
                 </TableRow>
               ) : expenses.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={14} className="text-center py-8 text-neutral-500">
+                  <TableCell colSpan={15} className="text-center py-8 text-neutral-500">
                     No expenses awaiting your approval for this employee
                   </TableCell>
                 </TableRow>
@@ -423,6 +425,11 @@ export default function ManagerExpenseUpdatePage() {
                         <TableCell className="whitespace-nowrap font-medium">
                           {isTravel(expense) && expense.approxKms
                             ? `${expense.approxKms} Kms${expense.transportType ? ` · ${expense.transportType}` : ''}${expense.tripId ? ' · GPS trip' : ''}`
+                            : <span className="text-neutral-400">-</span>}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          {isTravel(expense)
+                            ? `${(expense.claimedKmDiff ?? (expense.approxKms ? Number(expense.approxKms) - Number(gpsKm(expense)) : 0)).toFixed(2)} Kms`
                             : <span className="text-neutral-400">-</span>}
                         </TableCell>
                         <TableCell className="min-w-[200px] max-w-xs">
@@ -521,6 +528,7 @@ export default function ManagerExpenseUpdatePage() {
                       {totalGpsDistance.toFixed(2)} Kms
                     </TableCell>
                     <TableCell className="whitespace-nowrap">{totalClaimedKm.toFixed(2)} Kms</TableCell>
+                    <TableCell></TableCell>
                     <TableCell colSpan={2}></TableCell>
                     <TableCell className="text-right whitespace-nowrap">
                       Rs. {totalClaimed.toFixed(2)}

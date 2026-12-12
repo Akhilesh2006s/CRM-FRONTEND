@@ -82,8 +82,6 @@ export default function ExpenseCreateScreen({ navigation }: any) {
   // Travel modes that need a bill / ticket upload (Super Admin → Expense Policy).
   const [ticketModes, setTicketModes] = useState<string[] | null>(null);
   const [form, setForm] = useState(emptyForm());
-  const [routeRevision, refreshRoute] = useState(0);
-  const payableDay = usePayableDay(form.date, form.type === 'travel', routeRevision);
   const [billFiles, setBillFiles] = useState<PickedFile[]>([]);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [submitting, setSubmitting] = useState(false);
@@ -122,17 +120,16 @@ export default function ExpenseCreateScreen({ navigation }: any) {
       live = false;
     };
   }, [form.date]);
-  // Bike / Car: Google Maps shortest road km of the day's legs (start point -> schools) when the server has it.
-  const roadMode = form.transportType === 'Bike' ? 'bike' : form.transportType === 'Car' ? 'car' : null;
-  const roadKm = roadMode ? gps?.roadKm?.[roadMode] : null;
+  // Comparison uses the bike shortest road km, else the day's GPS km.
+  const roadKm = gps?.roadKm?.bike ?? null;
   const shownKm = roadKm != null ? roadKm : Number(gps?.gpsKm || 0);
+  const enteredKm = Number(form.approxKms);
+  const kmDiff = gps && enteredKm > 0 ? enteredKm - shownKm : null;
   const needsHotel = form.type === 'food' || form.type === 'accommodation';
   const isStay = form.type === 'accommodation';
   const amountLocked = isTravelType && isPerKmMode(form.transportType);
-  const reimbursement = reimbursementState(payableDay, form.transportType);
-  const serverTravel = amountLocked && reimbursement.locked;
   const autoAmount = amountLocked ? calcTravelAmount(form.transportType, Number(form.approxKms) || 0, rates) : '';
-  const amountValue = serverTravel ? String(reimbursement.quote?.amount ?? '') : amountLocked ? autoAmount : form.amount;
+  const amountValue = amountLocked ? autoAmount : form.amount;
   // Travel needs a bill / ticket only in the modes the expense policy lists; other types always need a bill.
   const billOptional =
     isTravelType &&
@@ -229,7 +226,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
 
   const validate = (): FieldErrors => {
     const errors: FieldErrors = {};
-    if (isTravelType && amountLocked && !serverTravel && !(Number(form.approxKms) > 0)) errors.approxKms = 'Enter the kilometres travelled.';
+    if (isTravelType && amountLocked && !(Number(form.approxKms) > 0)) errors.approxKms = 'Enter the kilometres travelled.';
     if (needsHotel) {
       if (!form.hotelName.trim()) errors.hotelName = 'Hotel Name is required.';
       if (!form.hotelAddress.trim()) errors.hotelAddress = 'Hotel Address is required.';
@@ -247,15 +244,11 @@ export default function ExpenseCreateScreen({ navigation }: any) {
 
   const handleSubmit = async () => {
     setErrorMessage(null);
-    if (serverTravel && !reimbursement.ready) {
-      showError('No unclaimed verified travel is available, or the workday is still pending.');
-      return;
-    }
     if (!form.type || (!isStay && !form.date) || !(Number(amountValue) > 0)) {
       showError(amountLocked ? 'Enter the kilometres travelled to calculate the amount' : 'Please fill in Type, Date and Amount');
       return;
     }
-    if (isTravelType && (!form.transportType || (!serverTravel && (!form.travelFrom.trim() || !form.travelTo.trim())))) {
+    if (isTravelType && (!form.transportType || !form.travelFrom.trim() || !form.travelTo.trim())) {
       showError('Please fill in all required travel fields (Travel mode, From, To)');
       return;
     }
@@ -272,7 +265,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
       const expenseData: Record<string, string | number | undefined> = {
         title: `${form.type.charAt(0).toUpperCase() + form.type.slice(1)} Expense`,
         category: form.type,
-        amount: serverTravel ? undefined : Number(amountValue),
+        amount: Number(amountValue),
         date: isStay ? form.checkInDate || form.date : form.date,
         receiptNumber: form.receiptNumber.trim() || undefined,
         employeeRemarks: form.remarks.trim() || undefined,
@@ -282,8 +275,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
         expenseData.transportType = form.transportType;
         expenseData.travelFrom = form.travelFrom.trim();
         expenseData.travelTo = form.travelTo.trim();
-        if (!serverTravel && form.approxKms) expenseData.approxKms = Number(form.approxKms);
-        if (serverTravel) expenseData.payableLegIds = JSON.stringify(reimbursement.quote?.legIds);
+        if (form.approxKms) expenseData.approxKms = Number(form.approxKms);
       }
       if (needsHotel) {
         expenseData.hotelName = form.hotelName.trim();
@@ -314,7 +306,6 @@ export default function ExpenseCreateScreen({ navigation }: any) {
       setBillFiles([]);
     } catch (e: any) {
       showError(e?.message || 'Failed to create expense');
-      if (serverTravel) refreshRoute((n) => n + 1);
     } finally {
       setSubmitting(false);
     }
@@ -348,21 +339,22 @@ export default function ExpenseCreateScreen({ navigation }: any) {
           nestedScrollEnabled
         >
           {errorMessage && <MessageBanner type="error" message={errorMessage} onDismiss={() => setErrorMessage(null)} />}
-          {!serverTravel && <View style={styles.gpsCard}>
+          <View style={styles.gpsCard}>
             <View style={{ flex: 1 }}>
               <Text style={styles.gpsTitle}>
-                {roadKm != null ? `Google Maps road KM (${form.transportType})` : 'GPS recorded KM'} · {ymdToDmy(isStay ? form.checkInDate || form.date : form.date)}
+                {roadKm != null ? 'Bike shortest road KM' : 'GPS recorded KM'} · {ymdToDmy(isStay ? form.checkInDate || form.date : form.date)}
               </Text>
               <Text style={styles.hint}>
                 {roadKm != null
-                  ? 'Shortest road distance from your start point to each school, as in Google Maps. Read-only; your manager sees it with your claimed km.'
+                  ? 'Bike shortest road distance from your start point to each school. Read-only. Amount uses the kilometres you enter.'
                   : gps?.window === 'sign_in_out'
                   ? `Start Day → ${gps.signOutAt ? 'End Day' : 'now (day not ended)'}. Read-only; your manager sees it with your claimed km.`
                   : 'No Start Day on this date; GPS points of the whole day are counted. Read-only.'}
               </Text>
+              {kmDiff != null ? <Text style={styles.hint}>Entered − shortest: {kmDiff.toFixed(2)} km</Text> : null}
             </View>
             <Text style={styles.gpsKm}>{gps ? `${shownKm.toFixed(2)} km` : '…'}</Text>
-          </View>}
+          </View>
 
           <View style={styles.sectionCard}>
           <Text style={styles.sectionTitle}>Expense</Text>
@@ -399,13 +391,6 @@ export default function ExpenseCreateScreen({ navigation }: any) {
                 items={TRAVEL_MODES.map((m) => ({ label: m, value: m }))}
                 placeholder="Select mode"
               />
-              {serverTravel ? (
-                <View>
-                  {payableDay && payableDayLines(payableDay, gps?.gpsKm).map((line, i) => <Text key={i}>{line}</Text>)}
-                  <Text>{reimbursement.ready ? `Unclaimed ${reimbursement.quote?.km} km · ₹${reimbursement.quote?.amount}` : 'Waiting for a completed, verified route.'}</Text>
-                  <WebButton title="Refresh payable travel" onPress={() => refreshRoute((n) => n + 1)} />
-                </View>
-              ) : <>
               <FormField label="From *" value={form.travelFrom} onChangeText={(t) => update({ travelFrom: t })} placeholder="Enter origin location" />
               <FormField label="To *" value={form.travelTo} onChangeText={(t) => update({ travelTo: t })} placeholder="Enter destination location" />
               <FormField
@@ -416,7 +401,7 @@ export default function ExpenseCreateScreen({ navigation }: any) {
                 keyboardType="decimal-pad"
                 error={fieldErrors.approxKms}
               />
-              </>}
+              {amountLocked && kmDiff != null ? <Text style={styles.hint}>Difference from bike shortest distance: {kmDiff.toFixed(2)} km</Text> : null}
             </View>
           )}
 
@@ -738,5 +723,3 @@ const styles = StyleSheet.create({
   datePickerTitle: { fontSize: 16, fontWeight: '700', color: colors.textPrimary },
   doneText: { color: colors.primaryDark, fontWeight: '700', fontSize: 15 },
 });
-import { payableDayLines, reimbursementState } from '../../lib/payableTravel';
-import { usePayableDay } from '../../services/payableRoute';

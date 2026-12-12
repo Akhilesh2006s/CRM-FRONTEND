@@ -82,15 +82,14 @@ export function leadProductsToInterestedRows(
       not_interested_reason?: string
     } & LeadProductLineDetails> | string
   },
-  fallbackSchoolStatus?: string
+  _fallbackSchoolStatus?: string
 ): LeadProductInterestedRow[] {
-  const schoolFallback = (fallbackSchoolStatus || lead.lead_status || lead.priority || 'Warm').trim()
-
   if (Array.isArray(lead.products) && lead.products.length > 0) {
     return lead.products
       .filter((p) => p && (p.product_name || p.product))
       .map((p) => {
-        const lineStatus = normalizeLeadProductLineStatus(p.status) || schoolFallback || 'Warm'
+        // Each product keeps its own status. The school Hot/Warm/Cold mirror is not copied onto every line.
+        const lineStatus = normalizeLeadProductLineStatus(p.status)
         return {
           product_name: String(p.product_name || p.product || '').trim(),
           term: String(p.term || 'Term 1').trim(),
@@ -117,7 +116,7 @@ export function leadProductsToInterestedRows(
       .map((name) => ({
         product_name: name,
         term: 'Term 1',
-        status: schoolFallback || 'Warm',
+        status: '',
         strength: '',
         unit_price: '',
         chance: '',

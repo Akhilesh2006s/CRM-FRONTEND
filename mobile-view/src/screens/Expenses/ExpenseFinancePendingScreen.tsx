@@ -25,6 +25,7 @@ type Expense = ApprovalExpense & {
   pendingMonth?: string;
   approxKms?: number;
   trackedDistanceKm?: number;
+  claimedKmDiff?: number | null;
   gpsAmount?: number | null;
 };
 
@@ -166,6 +167,7 @@ export default function ExpenseFinancePendingScreen({ navigation }: any) {
               <>
                 <InfoRow label="GPS KM" value={money(expense.trackedDistanceKm ?? 0)} />
                 <InfoRow label="Employee KM" value={money(expense.approxKms)} />
+                <InfoRow label="Entered − shortest" value={money(expense.claimedKmDiff ?? (expense.approxKms != null ? Number(expense.approxKms) - Number(expense.trackedDistanceKm ?? 0) : undefined))} />
                 <InfoRow label="GPS amount" value={typeof expense.gpsAmount === 'number' ? `₹${money(expense.gpsAmount)}` : '-'} />
               </>
             ) : null}
